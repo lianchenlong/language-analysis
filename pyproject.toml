@@ -1,0 +1,72 @@
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ptecoach"
+dynamic = ["version"]
+description = "Local, evidence-first English speech analysis and practice"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md", "ptecoach/assets/*LICENSE*", "ptecoach/assets/KOKORO-APACHE-2.0.txt"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Programming Language :: Python :: 3.12",
+  "Operating System :: Microsoft :: Windows",
+  "Operating System :: MacOS",
+  "Topic :: Multimedia :: Sound/Audio :: Analysis",
+]
+dependencies = [
+  "numpy>=1.26,<3", "av>=14,<18", "faster-whisper==1.2.1",
+  "onnxruntime>=1.20,<2", "transformers==4.57.6", "torch==2.9.1",
+  "phonemizer>=3.3,<4", "espeakng-loader==0.2.4", "requests>=2.32,<3",
+  "psutil>=6,<8", "praat-parselmouth==0.4.7", "spacy==3.8.18",
+  "num2words==0.5.14",
+]
+
+[project.optional-dependencies]
+desktop = ["PySide6>=6.8,<7", "pyqtgraph>=0.13,<0.15", "kokoro-onnx==0.6.1"]
+
+[dependency-groups]
+dev = ["pytest>=8,<10", "build>=1.2,<2", "hatchling>=1.27,<2"]
+
+[project.scripts]
+ptecoach = "ptecoach.cli:main"
+
+[project.urls]
+Repository = "https://github.com/lianchenlong/language-analysis"
+Issues = "https://github.com/lianchenlong/language-analysis/issues"
+
+[tool.hatch.version]
+path = "ptecoach/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["ptecoach"]
+exclude = ["*.sqlite3", "**/__pycache__/**"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+  "/ptecoach/**/*.py", "/ptecoach/assets/*.txt", "/ptecoach/assets/*.md",
+  "/ptecoach/assets/*.json", "/tests/**/*.py", "/tests/fixtures/**",
+  "/examples/**", "/docs/**", "/.github/**", "/scripts/public_*.py",
+  "/pyproject.toml", "/uv.lock", "/requirements.txt", "/requirements-lock.txt", "/main.py",
+  "/README*.md", "/LICENSE", "/THIRD_PARTY_NOTICES.md", "/CONTRIBUTING*.md",
+  "/SECURITY*.md", "/CHANGELOG.md", "/.gitignore", "/.gitattributes",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["integration: requires explicitly provisioned full models"]
+
+[tool.uv]
+environments = ["sys_platform == 'win32' and platform_machine == 'AMD64'", "sys_platform == 'darwin' and platform_machine == 'arm64'"]
+required-environments = ["sys_platform == 'win32' and platform_machine == 'AMD64'", "sys_platform == 'darwin' and platform_machine == 'arm64'"]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'win32'" }]

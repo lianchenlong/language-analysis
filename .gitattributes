@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.png -text
+*.wav -text
+*.mp3 -text
+*.sqlite3 -text

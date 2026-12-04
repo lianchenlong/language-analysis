@@ -1,0 +1,3 @@
+# Generated pins: python scripts/public_export_requirements.py
+-r requirements-lock.txt
+-e .[desktop]
