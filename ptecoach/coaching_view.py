@@ -1,5 +1,6 @@
 """Teaching explanation: lexical reference and measurements are visually separate."""
 from .report import esc
+from .i18n import language
 
 
 def bar(value, maximum, color):
@@ -8,6 +9,9 @@ def bar(value, maximum, color):
 
 
 def coaching_html(result, index, include_practice=True):
+    if language() == "en":
+        from .english_views import coaching_html as render
+        return render(result, index, include_practice)
     coaching = result.get("coaching", {})
     item = next((p for p in coaching.get("words", []) if p["word_index"] == index), None)
     function = next((p for p in coaching.get("function_words", []) if p["word_index"] == index), None)
@@ -67,6 +71,9 @@ def coaching_html(result, index, include_practice=True):
 
 
 def word_measurements_html(result, index):
+    if language() == "en":
+        from .english_views import word_measurements_html as render
+        return render(result, index)
     rows = result.get("word_timing", [])
     if index >= len(rows):
         return "<p>当前没有逐词测量；可在管理中补充分析。</p>"
@@ -96,9 +103,11 @@ def word_measurements_html(result, index):
 
 def inspection_html(result, assignment=None, index=None, issue=None, boundary=None, detailed=False):
     """One place for listening context, uncertainty, an exercise and its evidence."""
+    if language() == "en":
+        from .english_views import inspection_html as render
+        return render(result, assignment, index, issue, boundary, detailed)
     if index is None and assignment is None and boundary is None:
-        return ("<h2>选一处，听清楚再练</h2><p>点击正文单词、彩色标记，或拖选一段短语。</p>"
-                "<p>这里将依次显示：原句 → 观察与依据 → 具体练法。准备好后录同一短语，进行 A/B 回听。</p>")
+        return ("<h2>选区依据与练习</h2><p>选择单词、标记或短语，查看原句、测量与练习建议。</p>")
     word = result["words"][index]["text"] if index is not None else "所选短语"
     title = boundary["status"] if boundary else issue["title"] if issue else word if assignment is None or assignment["word"] != "所选短语" else "所选短语"
     parts = [f"<h2>{esc(title)}</h2>"]
@@ -135,7 +144,7 @@ def inspection_html(result, assignment=None, index=None, issue=None, boundary=No
         else:
             parts.append("<p><small>音节证据暂不可用；可先回听词尾和连贯性。</small></p>")
     if assignment:
-        parts.append(f"<h3>本次只练：{esc(assignment['goal'])}</h3>" +
+        parts.append(f"<h3>练习目标：{esc(assignment['goal'])}</h3>" +
                      "".join(f"<p>{n+1}. {esc(step)}</p>" for n, step in enumerate(assignment["steps"])))
     else:
         parts.append("<p>当前没有可靠的短语时间，暂不能建立复录比较；可先回听整段、修正转写并重新对齐。</p>")
@@ -148,9 +157,12 @@ def inspection_html(result, assignment=None, index=None, issue=None, boundary=No
 
 
 def practice_html(result):
+    if language() == "en":
+        from .english_views import practice_html as render
+        return render(result)
     p = result.get("practice", {})
     assignment = p.get("assignment", {})
-    parts = ["<h2>复录对比 · 先听清晰度，再看变化</h2>",
+    parts = ["<h2>复录对比</h2>",
              f"<p>目标：{esc(assignment.get('goal', ''))}<br>{esc(assignment.get('text', ''))}</p>"]
     for name, values in p.get("measures", {}).items():
         title = "相对时长倍数" if name == "duration_ratio" else "录音内相对能量差（dB）"

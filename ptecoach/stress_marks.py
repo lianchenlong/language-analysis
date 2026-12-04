@@ -1,4 +1,5 @@
 """Lexical stress with conservative phone-to-letter teaching highlights."""
+from .i18n import tr, message, language
 import html
 import functools
 import json
@@ -119,16 +120,16 @@ def stress_reference(entry):
             if pieces not in patterns:
                 patterns.append(pieces)
     if not patterns:
-        return {"available":False, "badge":"", "patterns":[], "summary":"词典未提供多音节重音参考"}
+        return {"available":False, "badge":"", "patterns":[], "summary":tr('词典未提供多音节重音参考')}
     if len(patterns) == 1:
         p = patterns[0]
         primary = p.index("1")+1
         secondary = [str(i+1) for i,v in enumerate(p) if v == "2"]
-        summary = f"{len(p)} 音节 · 主重音第 {primary} 音节" + (
-            " · 次重音第 " + "、".join(secondary) + " 音节" if secondary else "")
+        summary = tr('{0} 音节 · 主重音第 {1} 音节', len(p), primary) + (
+            tr(' · 次重音第 ') + "、".join(secondary) + tr(' 音节') if secondary else "")
         return {"available":True, "badge":f"〔{primary}★/{len(p)}〕", "patterns":patterns, "summary":summary}
-    return {"available":True, "badge":"〔重音变体〕", "patterns":patterns,
-            "summary":"存在多种音节/重音读法；需结合词性和上下文，不能自动选定"}
+    return {"available":True, "badge":tr('〔重音变体〕'), "patterns":patterns,
+            "summary":tr('存在多种音节/重音读法；需结合词性和上下文，不能自动选定')}
 
 
 def word_stress(result, index):
@@ -139,7 +140,7 @@ def word_stress(result, index):
     normalized=normalize(word)
     prefix=word.lower().replace("’","'").find(normalized)
     reference["spans"]=[(a+prefix,b+prefix,stress) for a,b,stress in spelling_stress(word)] if prefix>=0 else []
-    reference["spelling_note"]="拼写片段为词典音素到字母的保守教学映射，非人工音节边界；有歧义时不着色。"
+    reference["spelling_note"]=tr('拼写片段为词典音素到字母的保守教学映射，非人工音节边界；有歧义时不着色。')
     return reference
 
 
@@ -150,7 +151,7 @@ def stress_map(result):
 
 def stress_html(result, index):
     if index is None:
-        return "深色粗体：主重音 · 浅色粗体：次重音 · 悬停看参考；有歧义不着色"
+        return tr('深色粗体：主重音 · 浅色粗体：次重音 · 悬停看参考；有歧义不着色')
     r = word_stress(result, index)
     esc = html.escape
     word = esc(result["words"][index]["text"])
@@ -161,5 +162,5 @@ def stress_html(result, index):
         rows.append("　".join(f"<b style='color:#087f79'>{i+1}★</b>" if s=="1"
                               else f"{i+1}◇" if s=="2" else f"{i+1}·"
                               for i,s in enumerate(pattern)))
-    note="词典参考，非实测评分" if r.get("spans") else "字母对应不确定，未在词内标色"
+    note=tr('词典参考，非实测评分') if r.get("spans") else tr('字母对应不确定，未在词内标色')
     return f"<b>{word}</b>　" + " / ".join(rows) + f"　<small>{note}</small>"

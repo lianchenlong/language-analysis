@@ -1,61 +1,48 @@
-# PTECoach：本地英语语音分析库与桌面工作台
+# PTECoach
 
-[English](README.md) · [开发与 API](docs/development.zh-CN.md) · [验收与支持矩阵](docs/acceptance.zh-CN.md)
+本地英语语音分析工具，提供 Python API、命令行和桌面界面。
 
-通过原音、转写、逐词时间、音高、能量与频谱观察英语语流，支持选词回听、同文本示范和短语复录。它不提供 PTE 估分；重音、弱读、停顿提示是待回听线索，不是经教师标注验证的错误分类器。
+[English](README.md) · [开发文档](docs/development.zh-CN.md) · [验收说明](docs/acceptance.zh-CN.md)
 
-0.13.0 是本地开源候选版本。目标平台：Windows 10/11 x64、macOS 14+ Apple Silicon；Python 3.12。Mac 尚待真实机器完整验收，不能将 CI 配置或依赖解析视为已通过。Intel Mac、Linux、服务器部署及独立安装包不在本轮支持范围。
+分析转写、逐词时间、音高、能量和频谱，支持选词回听、示范对比和短语复录。提示用于辅助回听，不是经校准的发音诊断或 PTE 评分。
 
-## 从源码启动
+## 环境要求
 
-先安装 Python 3.12、uv，下载代码并进入项目目录。使用原生 ARM64 Python 运行 Mac 版，避免 Rosetta。
+- Python 3.12。
+- Windows 10/11 x64 或 macOS 14+ Apple Silicon。用户已确认 Mac 可启动、布局与 Windows 一致；完整设备验收仍有未完成项。
+- 模型需要数 GB 磁盘空间。默认使用 CPU，Windows 可选 NVIDIA CUDA。
+
+## 安装与启动
+
+安装 [uv](https://docs.astral.sh/uv/getting-started/installation/) 后执行：
 
 ```sh
 git clone https://github.com/lianchenlong/language-analysis.git
 cd language-analysis
 uv sync --locked --extra desktop
-uv run --locked --extra desktop ptecoach doctor
-uv run --locked --extra desktop ptecoach gui
+uv run --extra desktop ptecoach resources prepare --with-voice
+uv run --extra desktop ptecoach gui
 ```
 
-界面打开不等于资源已准备。点击「更多 → 维护与模型」明确准备资源，或执行：
+在 **更多 → 界面语言** 中切换简体中文和英文，选择会自动保存。转写、词典原文和
+测量数据不随界面语言改写。
+
+Mac 录音需要应用身份及麦克风用途声明。若提示拒绝权限，但系统设置中没有应用条目，
+关闭窗口后执行：
 
 ```sh
-uv run --locked --extra desktop ptecoach resources prepare --with-voice
+uv run --extra desktop ptecoach mac-app --open
 ```
 
-首次下载需数 GB 存储与网络；包含 Whisper large-v3、对齐、音素、句法、词典，以及可选约 354 MB 神经示范。词典从固定上游数据在本机重建。过程显示进度、校验固定 SHA-256，并支持中断后重试。仅代码安装不下载模型；没有隐式降级到小模型。资源准备完成后，本地文件分析不需要网络。
+该命令使用 Xcode Command Line Tools 和当前 Python 环境生成
+`~/Applications/PTECoach.app`。从该应用录音并允许系统授权提示。缺少编译器时先执行
+`xcode-select --install`。详见[开发文档](docs/development.zh-CN.md#mac-录音)。
 
-若只需要分析库，可省略 `--extra desktop`，不安装 Qt 和神经示范依赖。
+资源准备会下载固定版本的模型并构建词典，显示进度并校验 SHA-256。下载失败后重试同一命令即可复用已校验文件。安装代码本身不会下载模型。
 
-## 标准 venv＋pip 备用流程
+仅使用分析库时执行 `uv sync --locked`，不安装桌面依赖。venv/pip 安装、离线资源包和 CUDA 配置见[开发文档](docs/development.zh-CN.md)。
 
-Windows PowerShell：
-
-```powershell
-py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements-lock.txt
-.\.venv\Scripts\python.exe -m pip install --no-deps -e .
-.\.venv\Scripts\python.exe -m ptecoach gui
-```
-
-Mac：
-
-```sh
-python3.12 -m venv .venv
-.venv/bin/python -m pip install -r requirements-lock.txt
-.venv/bin/python -m pip install --no-deps -e .
-.venv/bin/python -m ptecoach gui
-```
-
-锁定的 pip 列表从 uv.lock 生成；Windows CPU Torch 使用官方 wheel 直链，避免给所有依赖添加额外索引。源码库名尚未注册或上传 PyPI；这里使用本地安装，不声称可直接从 PyPI 安装。
-
-## 命令行与 Python
-
-```sh
-uv run --extra desktop ptecoach resources status
-uv run --extra desktop ptecoach analyze recording.wav --output result.json
-```
+## API 与命令行
 
 ```python
 from ptecoach import AnalysisConfig, analyze, export_report
@@ -64,23 +51,22 @@ result = analyze("recording.wav", config=AnalysisConfig(device="cpu"))
 export_report(result, "result.html")
 ```
 
-公共 API 仅包括 `AnalysisConfig`、`analyze`、`resource_status`、`prepare_resources`、`export_report`、`__version__`。结果使用版本化 schema v4；未知值保留 null，分析不会自动保存到历史库。详细错误、目录与部分成功语义见开发文档。
-
-## 数据与边界
-
-- 默认数据目录：Windows `%LOCALAPPDATA%/PTECoach`；Mac `~/Library/Application Support/PTECoach`。显式 API/命令参数优先于 `PTECOACH_HOME`、`PTECOACH_MODELS`，再使用平台默认目录。
-- 文件分析复制原音后处理，不改用户原件；URL 输入会显式请求该地址。网络还用于明确的资源准备和手动打开外部文档。模型本地推理不上传录音。
-- 现有 WAV/MP3、100 MB/10 分钟、录音 120 秒/复录 60 秒限制保留。只在点击开始后启用麦克风。
-- 新示范使用 Kokoro 或导入真人录音，旧 Windows 系统语音入口已移除；旧示范记录仍可播放。合成声音不等于教师验证的标准答案。
-- CPU 是库默认后端。Mac GPU 加速不在本轮；Windows CUDA 是可选高级配置，见开发文档。
-
-## 测试与许可
-
 ```sh
+uv run --extra desktop ptecoach doctor
+uv run --extra desktop ptecoach analyze recording.wav --output result.json
 uv run --extra desktop python -m pytest
-uv run --extra desktop python scripts/public_release.py
 ```
 
-普通测试使用公开合成夹具和小型词典子集，不需要个人录音、模型下载或网络；完整推理与麦克风验收分开进行。
+分析返回 schema v4 结果。调用方应检查 `status`、`limitations` 和能力标记，不能只凭函数返回判断分析完整。库调用不自动保存历史。
 
-项目源码采用 **GPL-3.0-or-later**，详见 LICENSE。依赖、模型和词典遵循各自许可，详见 THIRD_PARTY_NOTICES.md。不存在 Pearson 认证或准确评分承诺。
+## 数据与限制
+
+本地模型推理不上传录音。网络仅用于明确的资源准备、用户提供的音频地址和外部文档。原音复制后处理，不修改原件；麦克风只在用户点击开始后启用。
+
+默认数据目录：Windows 为 `%LOCALAPPDATA%/PTECoach`，Mac 为 `~/Library/Application Support/PTECoach`。可通过 `PTECOACH_HOME`、`PTECOACH_MODELS` 或显式 API/CLI 参数更改。
+
+导入支持 PCM WAV 和 MP3，上限 100 MB、10 分钟。直接录音上限 120 秒，短语复录上限 60 秒。示范使用 Kokoro 或导入录音，合成声音不等于教师验证的标准。
+
+## 许可
+
+GPL-3.0-or-later。依赖和数据保留各自许可，见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。Python 包未发布至 PyPI。贡献和安全报告分别见[贡献指南](CONTRIBUTING.zh-CN.md)和 [SECURITY.md](SECURITY.md)。

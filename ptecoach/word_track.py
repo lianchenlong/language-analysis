@@ -1,4 +1,5 @@
 """A zoom-aware word lane sharing the waveform's plot coordinates."""
+from .i18n import tr, message, language
 from PySide6.QtCore import Qt, Signal, QRectF
 from PySide6.QtGui import QPainter, QColor, QFont, QFontMetrics
 from PySide6.QtWidgets import QWidget
@@ -19,7 +20,7 @@ class WordTrack(QWidget):
         self.focus_bubble = None
         self.setFixedHeight(34)
         self.setMouseTracking(True)
-        self.setToolTip("单击定位；双击回听。放大时间轴可看清密集单词。")
+        self.setToolTip(tr('单击定位；双击回听。放大时间轴可看清密集单词。'))
 
     def set_data(self, rows, annotations):
         self.rows, self.annotations = rows, annotations

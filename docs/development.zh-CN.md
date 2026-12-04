@@ -1,5 +1,32 @@
 # 开发与接口
 
+## 安装
+
+快速开始使用 uv。采用 venv/pip 时，先创建 Python 3.12 环境：
+
+```sh
+python3.12 -m venv .venv
+```
+
+Windows 改用 `py -3.12 -m venv .venv`。随后使用下列解释器执行：
+
+| 系统 | 解释器 |
+| --- | --- |
+| Windows | `.venv\Scripts\python.exe` |
+| macOS | `.venv/bin/python` |
+
+```sh
+<python> -m pip install -r requirements-lock.txt
+<python> -m pip install --no-deps -e .
+<python> -m ptecoach resources prepare --with-voice
+<python> -m ptecoach gui
+```
+
+将 `<python>` 替换为表中路径。Mac 使用原生 ARM64 Python。pip 依赖列表来自
+同一份 uv 锁；使用 uv 时可省略桌面依赖。
+
+## API
+
 公共 API：`AnalysisConfig`、`analyze`、`resource_status`、`prepare_resources`、
 `export_report`、`__version__`；其他模块属于内部实现。
 
@@ -71,3 +98,32 @@ Windows 默认 CPU，Mac 默认原生 CPU 路线。可在独立环境中安装 T
 `uv run python scripts/public_release.py`。pip 列表自动取自同一锁。
 发布脚本使用白名单构建、检查并导出干净源码；不上传。个人进度记录仍保留本地，
 不进入公开产物。
+
+## 词典下载恢复
+
+若 `cmudict.dict` 提示下载不完整，更新代码后重新准备资源。下载器已区分 HTTP
+压缩长度与解压后的文件大小；已完整下载且 SHA-256 正确的 `.part` 文件会直接复用。
+不需要删除已校验的模型。
+
+## 界面语言
+
+在“更多 → 界面语言”中切换，或使用 `ptecoach gui --language en`、
+`--language zh-CN`。选择保存在数据目录的 `preferences.json`；
+`PTECOACH_LANGUAGE` 和命令行参数可覆盖。首次启动按系统语言选择中文或英文。
+切换会停止播放，保留草稿、选区、缩放和当前记录；任务运行期间不可切换。
+HTML 报告跟随界面语言，转写和词典内容不翻译，JSON 保留原始分析字段。
+
+## Mac 录音
+
+Qt 需要主应用进程提供麦克风用途声明。shell 脚本转交 Python 后，系统不一定能识别
+PTECoach，因此可能直接拒绝且不显示权限条目。
+
+`ptecoach mac-app --open` 会生成 `~/Applications/PTECoach.app`：原生启动器在自身
+进程内加载当前 Python，提供固定应用标识和 `NSMicrophoneUsageDescription`，
+并执行本地临时签名。它不是公证后的独立安装包。
+
+缺少编译工具时运行 `xcode-select --install`。启动器依赖当前虚拟环境和代码目录，
+移动后应重新生成。生成应用不会申请权限；从该应用点击“直接录音 → 开始录音”时才申请。
+若此前已拒绝，可点击“打开麦克风设置”启用 PTECoach。
+若从原生应用仍无权限条目，请提供系统版本和启动日志；不要修改公共 Python 安装，
+也不要清空系统隐私权限库。该启动器仍需 Mac 真机录音和权限验证。

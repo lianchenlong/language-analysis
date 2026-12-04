@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import re
 import shutil
 import time
 from pathlib import Path
@@ -79,36 +80,61 @@ def model_status(key, full=False, root=None):
 def download_file(url, destination, progress, label, expected_hash=None):
     destination = Path(destination)
     temp = destination.with_suffix(destination.suffix + ".part")
+    # Older versions may have rejected a complete, decoded gzip response.
+    # Recover it locally instead of issuing an invalid range request.
+    if temp.is_file() and expected_hash and digest(temp) == expected_hash:
+        os.replace(temp, destination)
+        return
     offset = temp.stat().st_size if temp.exists() else 0
-    headers = {"Range": f"bytes={offset}-"} if offset else {}
-    with requests.get(url, stream=True, timeout=(20, 60), headers=headers) as response:
-        # A complete partial file may receive a range error after interruption.
-        if response.status_code == 416 and offset and expected_hash and digest(temp) == expected_hash:
-            os.replace(temp, destination)
-            return
-        response.raise_for_status()
-        append = response.status_code == 206 and offset > 0
-        if not append:
-            offset = 0
-        total = int(response.headers.get("Content-Length", 0)) + offset
-        received = offset
-        last = 0
-        with temp.open("ab" if append else "wb") as output:
-            for chunk in response.iter_content(1024 * 1024):
-                if not chunk:
-                    continue
-                output.write(chunk)
-                received += len(chunk)
-                if time.monotonic() - last > 0.4:
-                    detail = f"{received / 1e6:.1f} / {total / 1e6:.1f} MB" if total else f"{received / 1e6:.1f} MB"
-                    progress(label, detail, received / total if total else None)
-                    last = time.monotonic()
-        if total and received != total:
-            raise ValueError(f"{label} 下载不完整，可重试继续下载。")
-    if expected_hash and digest(temp) != expected_hash:
-        temp.unlink()
-        raise ValueError(f"{label} 校验失败，请重试。")
-    os.replace(temp, destination)
+    for attempt in range(2):
+        # Range offsets refer to file bytes, not a gzip transport representation.
+        headers = {"Accept-Encoding": "identity"}
+        if offset:
+            headers["Range"] = f"bytes={offset}-"
+        with requests.get(url, stream=True, timeout=(20, 60), headers=headers) as response:
+            if response.status_code == 416 and offset and attempt == 0:
+                offset = 0
+                continue
+            response.raise_for_status()
+            encoded = response.headers.get("Content-Encoding", "identity").lower() not in ("", "identity")
+            append = response.status_code == 206 and offset > 0
+            if response.status_code == 206:
+                content_range = re.fullmatch(
+                    r"bytes (\d+)-(\d+)/(\d+|\*)", response.headers.get("Content-Range", ""))
+                if (encoded or content_range is None
+                        or int(content_range[1]) != offset or int(content_range[2]) < offset):
+                    if attempt == 0:
+                        offset = 0
+                        continue
+                    raise ValueError(f"{label} 续传响应无效，请重试。")
+            if not append:
+                offset = 0
+            # iter_content decodes Content-Encoding, while Content-Length counts
+            # compressed transport bytes. Compare lengths only for identity data.
+            length = response.headers.get("Content-Length", "")
+            total = offset + int(length) if length.isdigit() and not encoded else 0
+            if response.status_code == 206 and content_range[3] != "*":
+                total = int(content_range[3])
+            received = offset
+            last = 0
+            with temp.open("ab" if append else "wb") as output:
+                for chunk in response.iter_content(1024 * 1024):
+                    if not chunk:
+                        continue
+                    output.write(chunk)
+                    received += len(chunk)
+                    if time.monotonic() - last > 0.4:
+                        detail = f"{received / 1e6:.1f} / {total / 1e6:.1f} MB" if total else f"{received / 1e6:.1f} MB"
+                        progress(label, detail, min(1, received / total) if total else None)
+                        last = time.monotonic()
+            valid_hash = expected_hash is not None and digest(temp) == expected_hash
+            if total and received != total and not valid_hash:
+                raise ValueError(f"{label} 下载不完整，可重试继续下载。")
+        if expected_hash and not valid_hash:
+            temp.unlink()
+            raise ValueError(f"{label} 校验失败，请重试。")
+        os.replace(temp, destination)
+        return
 
 
 def prepare_models(progress, source=None, keys=None):

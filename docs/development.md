@@ -1,8 +1,31 @@
 # API and development
 
-The public contract is intentionally small. Install from the
-[source repository](https://github.com/lianchenlong/language-analysis);
-PyPI publication and package-name availability have not been established.
+## Installation
+
+The quick start uses uv. For venv/pip, create an environment with Python 3.12:
+
+```sh
+python3.12 -m venv .venv
+```
+
+On Windows, use `py -3.12 -m venv .venv` instead. Then run:
+
+| Platform | Python executable |
+| --- | --- |
+| Windows | `.venv\Scripts\python.exe` |
+| macOS | `.venv/bin/python` |
+
+```sh
+<python> -m pip install -r requirements-lock.txt
+<python> -m pip install --no-deps -e .
+<python> -m ptecoach resources prepare --with-voice
+<python> -m ptecoach gui
+```
+
+Replace `<python>` with the executable above. Packages are installed from the
+shared lock; `desktop` is optional when using uv. Use a native ARM64 Python on Mac.
+
+## API
 
 ```python
 from ptecoach import AnalysisConfig, resource_status, prepare_resources, analyze, export_report
@@ -74,6 +97,42 @@ Import with `ptecoach resources prepare --from /path/to/pack --with-voice`.
 Only expected files are copied, checksums are checked, and the dictionary is
 rebuilt under the target user's data directory. Do not distribute personal runs.
 
+## Dictionary download recovery
+
+If `cmudict.dict` reports an incomplete download, update the code and retry
+resource preparation. The downloader now distinguishes compressed HTTP lengths
+from decoded file sizes. A complete `.part` file with the expected SHA-256 is
+reused without downloading again. Existing verified models are not removed.
+
+## Interface language
+
+Choose **More → Interface language**, or start with `ptecoach gui --language en`
+or `--language zh-CN`. Selection is saved in the data directory's
+`preferences.json`; `PTECOACH_LANGUAGE` and the CLI option override it.
+The first launch follows the system locale (Chinese or English).
+Switching stops playback and retains drafts, selection, zoom and the current
+record. It is disabled while a task is running. Application text and HTML
+reports follow the interface language; transcripts and dictionary content do not.
+JSON exports retain the analysis schema and original stored values.
+
+## Mac recording
+
+Qt requires microphone usage information in the process's main app bundle.
+A shell script that executes Python does not reliably provide that identity.
+`ptecoach mac-app --open` creates a native host at `~/Applications/PTECoach.app`,
+loads the current Python runtime in that process, and adds a fixed bundle ID and
+`NSMicrophoneUsageDescription`. A local ad-hoc signature is applied; this is not a
+notarized standalone installer.
+
+Install Xcode Command Line Tools with `xcode-select --install` if required.
+The app depends on the current virtual environment and checkout; recreate it
+after moving either. Creating the app does not request access. Open it, click
+Record audio, then Start recording to request permission. If previously denied,
+use **Open microphone settings** and enable PTECoach.
+If no entry appears from this native app, report the OS version and launch logs;
+do not modify the shared Python installation or reset the entire privacy database.
+The native host still requires a real Mac recording/permission check.
+
 ## CPU / CUDA
 
 The uv lock pins CPU Torch on Windows and native Torch on Mac. Optional Windows
@@ -104,6 +163,6 @@ uv run python scripts/public_release.py
 
 The pip export replaces Windows Torch with its lock-recorded official wheel URL
 and hash, avoiding a global PyTorch extra index. The release script builds,
-audits and extracts the allowlisted sdist into `output/opensource-0.13.0/source`.
+audits and extracts the allowlisted sdist into `output/opensource-0.14.0/source`.
 Private project records, models, dictionary binaries, logs, prior runtimes and
 personal audio are excluded. Nothing is uploaded.

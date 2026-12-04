@@ -1,4 +1,5 @@
 """Shared analysis process, playback, persistence, and model-management controller."""
+from .i18n import tr, message, language
 import json
 import os
 import sys
@@ -32,7 +33,7 @@ def label(text, name=None):
 class SessionWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("PTE 练声 · Local Speech Lab")
+        self.setWindowTitle(tr('PTE 练声 · Local Speech Lab'))
         self.resize(1440, 960)
         self.setMinimumSize(1100, 740)
         self.store = Store()
@@ -49,7 +50,7 @@ class SessionWindow(QMainWindow):
         self.player = QMediaPlayer(self)
         self.player.setAudioOutput(self.audio_output)
         self.player.positionChanged.connect(self.position_changed)
-        self.player.errorOccurred.connect(lambda error, text: self.status.setText(f"播放失败：{text}") if text else None)
+        self.player.errorOccurred.connect(lambda error, text: self.status.setText(tr('播放失败：{0}', text)) if text else None)
         self.player.mediaStatusChanged.connect(self.media_status_changed)
         self.build_ui()
         self.refresh_history()
@@ -64,13 +65,13 @@ class SessionWindow(QMainWindow):
         from .resources import resource_status
         states = resource_status()
         ready = sum(value["ready"] for value in states.values())
-        self.model_badge.setText(f"本地资源 {ready}/{len(states)} 已就绪")
+        self.model_badge.setText(tr('本地资源 {0}/{1} 已就绪', ready, len(states)))
         self.model_badge.setVisible(ready < len(states))
 
     def select_source(self, path):
         self.show_input()
         self.source.setText(path)
-        self.status.setText("录音已选择；可补充辅助文本，或直接点击「开始分析」。")
+        self.status.setText(tr('录音已选择；可补充辅助文本，或直接点击「开始分析」。'))
 
     def is_busy(self):
         return self.process is not None and self.process.state() != QProcess.NotRunning
@@ -80,11 +81,11 @@ class SessionWindow(QMainWindow):
             return
         source = self.source.text().strip()
         if not source:
-            self.status.setText("请先选择录音或粘贴地址。")
+            self.status.setText(tr('请先选择录音或粘贴地址。'))
             return
         from .resources import resource_status
         if not all(value["ready"] for value in resource_status().values()):
-            self.status.setText("请先准备模型、句法与词典资源，再开始完整分析。")
+            self.status.setText(tr('请先准备模型、句法与词典资源，再开始完整分析。'))
             self.show_models()
             return
         self.player.stop()
@@ -125,7 +126,7 @@ class SessionWindow(QMainWindow):
                                              self.process.closeWriteChannel()))
         self.set_busy(True)
         self.progress.setRange(0, 0)
-        self.status.setText("任务启动中…")
+        self.status.setText(tr('任务启动中…'))
         self.process.start()
 
     def read_errors(self):
@@ -141,7 +142,7 @@ class SessionWindow(QMainWindow):
                 continue
             kind = event.get("event")
             if kind == "progress":
-                self.status.setText(f"{event['stage']} · {event['detail']}")
+                self.status.setText(f"{message(event['stage'])} · {message(event['detail'])}")
                 fraction = event.get("fraction")
                 self.progress.setRange(0, 100 if fraction is not None else 0)
                 if fraction is not None:
@@ -154,10 +155,10 @@ class SessionWindow(QMainWindow):
                     self.finish_analysis_draft()
             elif kind == "ready":
                 self.completed = True
-                self.status.setText("神经声音已就绪，可添加示范。" if self.active_action == "prepare_voice" else "模型已准备完成，可以导入音频。")
+                self.status.setText(tr('神经声音已就绪，可添加示范。') if self.active_action == "prepare_voice" else tr('模型已准备完成，可以导入音频。'))
                 self.refresh_models()
             elif kind == "error":
-                self.status.setText("任务失败：" + event["message"])
+                self.status.setText(tr('任务失败：') + message(event["message"]))
                 self.completed = True
 
     def analysis_draft(self):
@@ -180,15 +181,15 @@ class SessionWindow(QMainWindow):
         self.set_busy(False)
         self.refresh_models()
         if self.cancelled:
-            self.status.setText("任务已取消。" + ("下载保留可续传文件。" if self.active_action in ("prepare","prepare_voice") else "现有录音保持不变。"))
+            self.status.setText(tr('任务已取消。') + (tr('下载保留可续传文件。') if self.active_action in ("prepare","prepare_voice") else tr('现有录音保持不变。')))
         elif not self.completed:
-            self.status.setText(f"分析进程异常退出（{code}），可重试或启用「仅用 CPU」。")
+            self.status.setText(tr('分析进程异常退出（{0}），可重试或启用「仅用 CPU」。', code))
         if self.errors:
             (data_dir() / "last-worker.log").write_text(self.errors, "utf-8")
 
     def process_error(self, error):
         if error == QProcess.FailedToStart:
-            self.status.setText("无法启动分析程序，请检查安装目录是否完整。")
+            self.status.setText(tr('无法启动分析程序，请检查安装目录是否完整。'))
             self.set_busy(False)
             self.progress.setRange(0, 100)
 
@@ -209,7 +210,7 @@ class SessionWindow(QMainWindow):
             except psutil.NoSuchProcess:
                 pass
             self.process.kill()
-            self.status.setText("正在取消…")
+            self.status.setText(tr('正在取消…'))
 
     def play_clip(self, start, end):
         if not self.result:
@@ -245,28 +246,28 @@ class SessionWindow(QMainWindow):
 
     def export(self, extension):
         if not self.result:
-            self.status.setText("先完成一次分析，再导出报告。")
+            self.status.setText(tr('先完成一次分析，再导出报告。'))
             return
-        path, _ = QFileDialog.getSaveFileName(self, "导出报告", f"PTE练声报告.{extension}", f"报告 (*.{extension})")
+        path, _ = QFileDialog.getSaveFileName(self, tr('导出报告'), tr('PTE练声报告.{0}', extension), tr('报告 (*.{0})', extension))
         if path:
             export_report(self.result, path)
-            self.status.setText(f"已导出：{path}")
+            self.status.setText(tr('已导出：{0}', path))
 
     def show_models(self):
         dialog = QDialog(self)
-        dialog.setWindowTitle("本地模型管理")
+        dialog.setWindowTitle(tr('本地模型管理'))
         dialog.resize(580, 360)
         layout = QVBoxLayout(dialog)
-        layout.addWidget(label("一次准备，之后离线分析", "title"))
-        layout.addWidget(label("首次需数 GB。只从固定发布方准备模型、句法和词典，不发送录音。支持重试；离线包格式见开发文档。", "muted"))
+        layout.addWidget(label(tr('一次准备，之后离线分析'), "title"))
+        layout.addWidget(label(tr('首次需数 GB。只从固定发布方准备模型、句法和词典，不发送录音。支持重试；离线包格式见开发文档。'), "muted"))
         for key, spec in MODELS.items():
-            layout.addWidget(label(f"{'已就绪' if model_status(key) else '待准备'}    {spec['name']}"))
+            layout.addWidget(label(f"{tr('已就绪') if model_status(key) else tr('待准备')}    {message(spec['name'])}"))
         from .resources import resource_status
         for key in ("syntax", "lexicon"):
             state = resource_status()[key]
-            layout.addWidget(label(f"{'已就绪' if state['ready'] else '待准备'}    {'英语句法' if key == 'syntax' else '离线词典'}"))
-        layout.addWidget(label(f"位置：{models_dir()}", "muted"))
-        download = button("下载 / 校验模型", primary=True)
+            layout.addWidget(label(f"{tr('已就绪') if state['ready'] else tr('待准备')}    {tr('英语句法') if key == 'syntax' else tr('离线词典')}"))
+        layout.addWidget(label(tr('位置：{0}', models_dir()), "muted"))
+        download = button(tr('下载 / 校验模型'), primary=True)
         def prepare():
             dialog.accept()
             self.start_job({"action": "prepare"})
@@ -274,14 +275,14 @@ class SessionWindow(QMainWindow):
         download.setEnabled(not self.is_busy())
         layout.addWidget(download)
         def import_folder():
-            path = QFileDialog.getExistingDirectory(dialog, "选择模型包目录")
+            path = QFileDialog.getExistingDirectory(dialog, tr('选择模型包目录'))
             if path:
                 dialog.accept()
                 self.start_job({"action": "prepare", "source": path})
-        imported = button("导入本地模型包", import_folder)
+        imported = button(tr('导入本地模型包'), import_folder)
         imported.setEnabled(not self.is_busy())
         layout.addWidget(imported)
-        layout.addWidget(button("关闭", dialog.reject))
+        layout.addWidget(button(tr('关闭'), dialog.reject))
         dialog.exec()
 
     def closeEvent(self, event):

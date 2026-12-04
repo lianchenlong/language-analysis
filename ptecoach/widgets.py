@@ -1,4 +1,5 @@
 """Bounded, paginated documents: no scrollbars or inaccessible hidden overflow."""
+from .i18n import tr, message, language
 from PySide6.QtCore import Qt, Signal, QSizeF, QRectF, QPointF
 from PySide6.QtGui import QPainter, QTextDocument, QColor, QFont, QTextCursor, QTextCharFormat, QAbstractTextDocumentLayout
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QSizePolicy
@@ -108,7 +109,7 @@ class PagedText(QWidget):
         self.canvas = DocumentCanvas()
         layout.addWidget(self.canvas, 1)
         row = QHBoxLayout()
-        self.previous, self.next = QPushButton("上一页"), QPushButton("下一页")
+        self.previous, self.next = QPushButton(tr('上一页')), QPushButton(tr('下一页'))
         self.counter = QLabel("1 / 1")
         self.counter.setAlignment(Qt.AlignCenter)
         self.previous.clicked.connect(lambda: self.turn(-1))
@@ -205,10 +206,10 @@ class TranscriptText(PagedText):
             actionable=[n for n in notes if n["type"]=="issue_link"]
             hints=list(dict.fromkeys(note_tooltip(n) for n in actionable or notes))
             self.canvas.anchor_tooltips[f"word:{i}"] = word["text"] + (
-                "\n" + "\n".join(hints[:2]) if hints else "\n双击回听 · 拖选词组")
+                "\n" + "\n".join(hints[:2]) if hints else tr('\n双击回听 · 拖选词组'))
             position += length
             if stress:
-                self.canvas.anchor_tooltips[f"word:{i}"] += "\n词典：" + stress["summary"]
+                self.canvas.anchor_tooltips[f"word:{i}"] += tr('\n词典：') + stress["summary"]
             markers = [a for a in self.annotations.get(str(i), []) if "boundary_id" in a]
             if self.show_annotations:
                 for marker in markers:
@@ -221,14 +222,14 @@ class TranscriptText(PagedText):
                     background="#ffe4e4" if marker["severity"]=="review" else "#edf4f6"
                     fragments.append(f'<a href="boundary:{marker["boundary_id"]}" style="color:{color};background-color:{background};font-weight:700;font-size:9pt"> <img src="{icon}" width="10" height="10"/>{html.escape(number)}</a>')
                     split=marker["type"]=="cohesive_split" and marker["severity"]=="review"
-                    label="词组断开" if split else "停顿偏长" if marker["severity"]=="review" else "停顿"
-                    action="前后词连成一组，在组尾换气。" if split else "回听前后意群，保留必要换气。"
+                    label=tr('词组断开') if split else tr('停顿偏长') if marker["severity"]=="review" else tr('停顿')
+                    action=tr('前后词连成一组，在组尾换气。') if split else tr('回听前后意群，保留必要换气。')
                     self.canvas.anchor_tooltips[f"boundary:{marker['boundary_id']}"] = label+" "+number+"\n"+action
                     position += len(tag.encode("utf-16-le")) // 2
                 cues=[n for n in notes if n["type"]=="issue_link"]
                 for cue in cues:
                     color=cue.get("color","#a55948")
-                    tag = cue.get("short_label","回听")
+                    tag = cue.get("short_label",tr('回听'))
                     href = f"inspect:{cue['issue_index']}"
                     fragments.append(f'<a href="{href}" style="color:{color};background-color:{cue.get("background","#fff0d8")};font-weight:700;font-size:8pt;vertical-align:super">{tag}</a>')
                     self.canvas.anchor_tooltips[href]=note_tooltip(cue)

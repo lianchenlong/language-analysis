@@ -1,4 +1,5 @@
 """Three native/display modes; alignment changes graph coordinates, never audio."""
+from .i18n import tr, message, language
 import math
 import statistics
 import numpy as np
@@ -113,9 +114,9 @@ def display_context(user,reference,comparison,mode):
     segments=word_alignment(user,reference,comparison) if active else []
     active=bool(active and segments)
     duration=reference["audio"]["duration"] if reference_only else u_duration
-    note=("示范原始时间 · 紫色" if reference_only else
-          "青=你 · 紫=示范 · 逐词显示对齐；淡紫带=近似对齐" if active else
-          "你的录音 · 原始声学单位" + (" · 示范不可可靠对齐" if mode=="compare" else ""))
+    note=(tr('示范原始时间 · 紫色') if reference_only else
+          tr('青=你 · 紫=示范 · 逐词显示对齐；淡紫带=近似对齐') if active else
+          tr('你的录音 · 原始声学单位') + (tr(' · 示范不可可靠对齐') if mode=="compare" else ""))
     return {"active":active,"mode":"reference" if reference_only else "compare" if active else "user",
             "requested_mode":mode,"segments":segments,"start":0.,"end":duration,
             "user":(0.,u_duration),"reference":(0.,reference["audio"]["duration"]) if reference else None,

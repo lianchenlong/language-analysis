@@ -1,8 +1,10 @@
 # Acceptance and support status
 
 Target matrix: CPython 3.12, Windows 10/11 x64; macOS 14+ Apple Silicon.
-Mac hardware acceptance is **pending**. CI configuration is not execution evidence.
-Do not label this release fully cross-platform until both physical checks pass.
+A user has confirmed macOS startup and layout parity with Windows. Dictionary
+preparation failed on that machine; the gzip-length fix has been verified locally
+and needs a Mac retry. Recording permissions, full inference and the remaining
+device checks below are still pending. CI configuration is not execution evidence.
 CI uses Windows Server 2022 and macOS 15 ARM64; it does not prove the Windows
 10/11 or minimum macOS 14 device matrix. Runner labels follow the
 [official image matrix](https://github.com/actions/runner-images).
@@ -51,11 +53,15 @@ Verify fresh uv installation and independently the venv + pip instructions.
 5. Reopen history, check original audio preservation and safe deletion boundaries.
 6. Disable networking at the OS level and repeat local analysis.
 
-On Mac, first try native `python -m ptecoach gui`. If microphone permission cannot
-be requested reliably, create the development shell with
-`python scripts/public_mac_launcher.py` and open
-`~/Applications/PTECoach Development.app`. This shell is not signed/notarized and
-its permission attribution still requires real-device verification.
+On Mac, use `ptecoach mac-app --open` for recording. Verify
+`~/Applications/PTECoach.app` requests access only after Start recording, appears
+in microphone privacy settings, and handles denial and reauthorization. Verify
+the compiler-error path and recreate the app after moving its Python environment.
+The native development host has a local ad-hoc signature, not notarization.
+
+Check both interface languages at all three window sizes. Switching must retain
+draft text, selected words, zoom and analysis data. User text and dictionary
+definitions must remain unchanged. Confirm built artifacts include both catalogs.
 
 Record full-ten-minute inference separately from short-sample acceptance. Do not
 claim accuracy, learning improvement or universal performance from these checks.

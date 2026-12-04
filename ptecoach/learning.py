@@ -1,5 +1,6 @@
 """Audio-led speech practice; observations stay separate from judgments."""
 import html
+from .i18n import language
 
 CATEGORIES = {
     "phrasing": "意群与停顿", "text": "重复与填充",
@@ -69,6 +70,9 @@ def recurring_cues(current, records):
 
 
 def habits_html(result, records):
+    if language() == "en":
+        from .english_views import habits_html as render
+        return render(result, records)
     esc = lambda value: html.escape(str(value))
     recurring = recurring_cues(result, records)
     parts = ["<h2>近期反复出现的线索</h2>",
@@ -89,6 +93,9 @@ def habits_html(result, records):
 
 
 def learning_html(result, interactive=False):
+    if language() == "en":
+        from .english_views import learning_html as render
+        return render(result, interactive)
     esc = lambda value: html.escape(str(value))
     metrics, coaching = result.get("metrics", {}), result.get("coaching", {})
     counts = coaching.get("counts", {})

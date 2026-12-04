@@ -1,63 +1,50 @@
 # PTECoach
 
-Local, evidence-first English speech analysis: a Python library, CLI, and optional desktop workbench.
+Local English speech analysis with a Python API, CLI and desktop interface.
 
-[简体中文](README.zh-CN.md) · [API and development](docs/development.md) · [Acceptance](docs/acceptance.md)
+[简体中文](README.zh-CN.md) · [Development](docs/development.md) · [Acceptance](docs/acceptance.md)
 
-Inspect original audio, transcription, word timing, pitch, energy and spectra. The desktop supports word selection, A/B listening, offline neural reference speech and phrase practice. Review cues are **not validated pronunciation diagnoses or PTE scores**.
+Analyze transcription, word timing, pitch, energy and spectra. Select words to replay audio, compare a reference recording, or record a phrase again. Review cues are not validated pronunciation diagnoses or PTE scores.
 
-Version 0.13.0 is a local open-source release candidate. Targets: **Python 3.12, Windows 10/11 x64 and macOS 14+ Apple Silicon**. Real Mac installation, microphone permission and full inference acceptance are still pending. Intel Macs, Linux, hosted services and standalone installers are outside this release.
+## Requirements
 
-## Quick start from source
+- Python 3.12.
+- Windows 10/11 x64 or macOS 14+ Apple Silicon. Mac startup and layout have been confirmed by a user; full device acceptance remains incomplete.
+- Several GB of free space for models. CPU is the default; NVIDIA CUDA is optional on Windows.
 
-Install Python 3.12 and uv, download the source and enter its directory. Use native ARM64 Python on Mac.
+## Install and run
+
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then:
 
 ```sh
 git clone https://github.com/lianchenlong/language-analysis.git
 cd language-analysis
 uv sync --locked --extra desktop
-uv run --locked --extra desktop ptecoach doctor
-uv run --locked --extra desktop ptecoach gui
+uv run --extra desktop ptecoach resources prepare --with-voice
+uv run --extra desktop ptecoach gui
 ```
 
-Opening the GUI does not mean inference resources are installed. Explicitly prepare them in the GUI or run:
+Switch between English and 简体中文 under **More → Interface language**. The
+choice is saved; transcripts, dictionary entries and measurements are unchanged.
+
+On Mac, recording requires an application identity and microphone usage
+declaration. If access is denied without a system settings entry, close the
+window and run:
 
 ```sh
-uv run --locked --extra desktop ptecoach resources prepare --with-voice
+uv run --extra desktop ptecoach mac-app --open
 ```
 
-The first preparation downloads several GB: fixed Whisper large-v3, alignment, phoneme and syntax models, dictionary sources, and optionally approximately 354 MB of neural reference speech. The dictionary is rebuilt locally from pinned sources. Preparation displays progress, checks SHA-256 and can be retried after interruptions. Installing code does not download models. Local file inference runs offline after preparation.
+This builds `~/Applications/PTECoach.app` using Xcode Command Line Tools and the
+current Python environment. Record from that app and allow the system prompt.
+If the compiler is missing, run `xcode-select --install` first. See
+[Mac recording](docs/development.md#mac-recording) for details.
 
-For library-only use, omit `--extra desktop`; Qt and neural speech are optional.
+Resource preparation downloads fixed model versions and builds the dictionary. It shows progress and checks SHA-256. Retry the same command after a download error; verified files are reused. Installing the code alone does not download models.
 
-## Standard venv + pip alternative
+Use `uv sync --locked` for the library without desktop dependencies. The [development guide](docs/development.md) includes venv/pip installation, offline resource packs and CUDA setup.
 
-Windows PowerShell:
-
-```powershell
-py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements-lock.txt
-.\.venv\Scripts\python.exe -m pip install --no-deps -e .
-.\.venv\Scripts\python.exe -m ptecoach gui
-```
-
-Mac:
-
-```sh
-python3.12 -m venv .venv
-.venv/bin/python -m pip install -r requirements-lock.txt
-.venv/bin/python -m pip install --no-deps -e .
-.venv/bin/python -m ptecoach gui
-```
-
-The pip pins are generated from uv.lock and include desktop/development dependencies. The Windows CPU Torch wheel has a direct official URL; other packages stay on PyPI. Source repository: [lianchenlong/language-analysis](https://github.com/lianchenlong/language-analysis). The Python package has not been published to PyPI; install from source.
-
-## Analyze audio
-
-```sh
-uv run --extra desktop ptecoach resources status
-uv run --extra desktop ptecoach analyze recording.wav --output result.json
-```
+## API and CLI
 
 ```python
 from ptecoach import AnalysisConfig, analyze, export_report
@@ -66,23 +53,22 @@ result = analyze("recording.wav", config=AnalysisConfig(device="cpu"))
 export_report(result, "result.html")
 ```
 
-Only `AnalysisConfig`, `analyze`, `resource_status`, `prepare_resources`, `export_report` and `__version__` are public API. Results retain schema v4 and null for unavailable evidence. Library analysis writes managed audio copies, but does not save history. Internal modules are not stable APIs.
-
-## Privacy and limits
-
-- Data: `%LOCALAPPDATA%/PTECoach` on Windows; `~/Library/Application Support/PTECoach` on Mac. Explicit configuration overrides `PTECOACH_HOME` / `PTECOACH_MODELS`, then platform defaults.
-- Original files are copied, not edited. URL inputs explicitly access the supplied address. Network access is used for explicit resource preparation and opening external documentation; local model inference does not upload audio.
-- PCM WAV / MP3, 100 MB and ten minutes per import; recording up to 120 seconds and phrase practice up to 60 seconds. The microphone starts only after a user click.
-- New reference speech uses Kokoro or imported audio. Windows system-voice generation was removed; existing recorded references remain readable. Synthetic speech is not a uniquely correct teacher reference.
-- CPU is the library default. Mac GPU acceleration is not included. Windows CUDA is an optional documented setup.
-
-## Checks and license
-
 ```sh
+uv run --extra desktop ptecoach doctor
+uv run --extra desktop ptecoach analyze recording.wav --output result.json
 uv run --extra desktop python -m pytest
-uv run --extra desktop python scripts/public_release.py
 ```
 
-Unit tests use public constructed fixtures and a small licensed dictionary subset, without private recordings, network or large models. Full inference and physical microphone acceptance are separate checks.
+Analysis returns a schema-v4 result. Check `status`, `limitations` and capability flags before treating it as complete. Library calls do not save history automatically.
 
-Project source: **GPL-3.0-or-later**, see LICENSE. Dependencies, model weights and dictionaries keep their own licenses; see THIRD_PARTY_NOTICES.md. This project has no Pearson certification or calibrated scoring claims.
+## Data and limits
+
+Local model inference does not upload audio. Network access is used for explicit resource preparation, supplied audio URLs and external documentation. Original audio is copied, not edited. The microphone starts only after a user click.
+
+Data is stored in `%LOCALAPPDATA%/PTECoach` on Windows and `~/Library/Application Support/PTECoach` on Mac. Override with `PTECOACH_HOME` and `PTECOACH_MODELS`, or explicit API/CLI configuration.
+
+Imports support PCM WAV and MP3, up to 100 MB and ten minutes. Recording limits are 120 seconds for a recording and 60 seconds for phrase practice. Reference speech uses Kokoro or imported audio; synthetic speech is not a teacher-verified standard.
+
+## License
+
+GPL-3.0-or-later. Dependencies and data retain their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The package is not published to PyPI. See [CONTRIBUTING.md](CONTRIBUTING.md) for contributions and [SECURITY.md](SECURITY.md) for security reports.

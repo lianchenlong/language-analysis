@@ -173,6 +173,6 @@ def test_inspector_keeps_practice_first_and_measurements_optional():
     detail = inspection_html(result, assignment, 3, detailed=True)
     assert assignment["text"] in brief and assignment["goal"] in brief
     assert "词级声学测量" not in brief and "词级声学测量" in detail
-    assert detail.index("本次只练") < detail.index("词级声学测量")
+    assert detail.index("练习目标") < detail.index("词级声学测量")
     result["words"][3]["text"] = "<script>"
     assert "<script>" not in inspection_html(result, assignment, 3, detailed=True)

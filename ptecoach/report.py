@@ -1,8 +1,9 @@
 import html
 import json
 from pathlib import Path
+from .i18n import language
 
-DISCLAIMER = "本报告是本地训练诊断，不是 PTE 评分或通过预测。音素疑点需回听确认；单段录音不能代表完整 Speaking 成绩。"
+DISCLAIMER = "本报告用于回听与练习，不提供 PTE 评分。模型线索需结合原音核查。"
 METRICS = {
     "word_count": ("转写词数", "词"),
     "speech_rate_wpm": ("语速（含句内停顿）", "词/分"),
@@ -22,6 +23,9 @@ def esc(value):
 
 
 def report_html(result, interactive=False):
+    if language() == "en":
+        from .english_views import report_html as render
+        return render(result, interactive)
     from .learning import learning_html
     reference_section = ""
     if result.get("speech_reference"):

@@ -24,17 +24,20 @@ def main():
     parser.add_argument("--home", required=True, type=Path)
     parser.add_argument("--models", type=Path)
     parser.add_argument("--gui", action="store_true")
+    parser.add_argument("--language", choices=("zh-CN", "en"), default="zh-CN")
     parser.add_argument("--audio", type=Path, help="Opt-in full offline inference")
     args = parser.parse_args()
     if "Acceptance" not in str(args.home):
         parser.error("--home must contain Acceptance; never use personal history")
     from ptecoach import AnalysisConfig, analyze, export_report, __version__
+    from ptecoach.i18n import set_language, tr
+    set_language(args.language)
     from ptecoach.paths import configuration
     config = AnalysisConfig(args.home, args.models, "cpu")
     args.home.mkdir(parents=True, exist_ok=True)
     history = args.home / "history.sqlite3"
     history_before = history.read_bytes() if history.is_file() else None
-    evidence = {"version": __version__, "python": sys.executable,
+    evidence = {"version": __version__, "python": sys.executable, "language": args.language,
                 "microphone": "not activated; manual device acceptance required"}
     with configuration(config):
         if args.audio:
@@ -123,7 +126,7 @@ def main():
                 # Unknown actions fail safely and exercise busy -> finished transitions.
                 window.start_job({"action": "public_acceptance_invalid_action"})
                 pump(app, lambda: not window.is_busy(), 30)
-                assert "未知任务" in window.status.text(), (window.status.text(), window.errors)
+                assert tr("未知任务") in window.status.text(), (window.status.text(), window.errors)
             else:
                 import psutil
                 window.start_job({"action": "analyze", "source": str(args.audio), "cpu": True})

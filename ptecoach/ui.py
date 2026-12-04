@@ -1,4 +1,5 @@
 """Linked speech workstation: one clock and one selected word, without scrolling."""
+from .i18n import tr, message, language
 import bisect
 import sys
 from pathlib import Path
@@ -40,6 +41,8 @@ QToolTip {background:#193f50;color:white;padding:6px;border:0}
 class MainWindow(SessionWindow):
 
     def __init__(self):
+        from .i18n import install_qt_language
+        install_qt_language(QApplication.instance())
         self.selected_word = self.active_word = None
         self.view_start = 0.
         self.window_seconds = 1.
@@ -76,8 +79,8 @@ class MainWindow(SessionWindow):
         self.segment_player.playbackStateChanged.connect(self.update_transport)
         self.player.playbackStateChanged.connect(self.update_transport)
         self.segment_player.mediaStatusChanged.connect(self.segment_status)
-        self.segment_player.errorOccurred.connect(lambda e, t: self.status.setText("选区播放失败：" + t) if t else None)
-        self.setWindowTitle("PTE 练声 · 英语语流分析")
+        self.segment_player.errorOccurred.connect(lambda e, t: self.status.setText(tr('选区播放失败：') + t) if t else None)
+        self.setWindowTitle(tr('PTE 练声 · 英语语流分析'))
         self.setMinimumSize(1120, 740)
         self.resize(1440, 900)
         self.setAcceptDrops(True)
@@ -100,13 +103,13 @@ class MainWindow(SessionWindow):
         layout.setContentsMargins(16, 10, 16, 10)
         layout.setSpacing(7)
         top = QHBoxLayout()
-        top.addWidget(label("PTE 练声", "brand"))
-        top.addWidget(label("听录音 · 看差异 · 练一句", "muted"), 1)
-        self.new_source_button = button("新录音", self.toggle_input)
+        top.addWidget(label(tr('PTE 练声'), "brand"))
+        top.addWidget(label(tr('听录音 · 看差异 · 练一句'), "muted"), 1)
+        self.new_source_button = button(tr('新录音'), self.toggle_input)
         top.addWidget(self.new_source_button)
         self.history_combo = QComboBox()
-        self.history_combo.setPlaceholderText("历史录音")
-        self.history_combo.setToolTip("选择历史录音")
+        self.history_combo.setPlaceholderText(tr('历史录音'))
+        self.history_combo.setToolTip(tr('选择历史录音'))
         self.history_combo.setMinimumWidth(220)
         self.history_combo.setMaximumWidth(300)
         self.history_combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
@@ -115,31 +118,31 @@ class MainWindow(SessionWindow):
         top.addWidget(self.history_combo)
         self.history_prev = button("‹", lambda: self.move_history(-1))
         self.history_next = button("›", lambda: self.move_history(1))
-        self.history_prev.setToolTip("上一条录音")
-        self.history_next.setToolTip("下一条录音")
+        self.history_prev.setToolTip(tr('上一条录音'))
+        self.history_next.setToolTip(tr('下一条录音'))
         top.addWidget(self.history_prev)
         top.addWidget(self.history_next)
-        self.tools_button = button("更多")
+        self.tools_button = button(tr('更多'))
         top.addWidget(self.tools_button)
         layout.addLayout(top)
         source_row = QHBoxLayout()
-        self.import_button = button("导入录音", self.browse_audio)
-        self.record_button = button("直接录音", self.record_answer)
+        self.import_button = button(tr('导入录音'), self.browse_audio)
+        self.record_button = button(tr('直接录音'), self.record_answer)
         source_row.addWidget(self.import_button)
         source_row.addWidget(self.record_button)
         self.source = QLineEdit()
-        self.source.setPlaceholderText("拖入 WAV / MP3，或粘贴音频直链")
+        self.source.setPlaceholderText(tr('拖入 WAV / MP3，或粘贴音频直链'))
         self.source.textChanged.connect(lambda: self.update_controls() if hasattr(self, "workspace") else None)
         self.source.returnPressed.connect(self.start_analysis)
         source_row.addWidget(self.source, 1)
-        self.reference_button = button("辅助文本 · 可选", self.edit_reference)
+        self.reference_button = button(tr('辅助文本 · 可选'), self.edit_reference)
         source_row.addWidget(self.reference_button)
         self.reference, self.edit_text = QPlainTextEdit(self), QPlainTextEdit(self)
         self.reference.hide()
         self.edit_text.hide()
         self.cpu = QCheckBox("CPU")
         self.cpu.hide()
-        self.analyze_button = button("开始分析", self.start_analysis, True)
+        self.analyze_button = button(tr('开始分析'), self.start_analysis, True)
         source_row.addWidget(self.analyze_button)
         self.input_panel = QWidget()
         self.input_panel.setLayout(source_row)
@@ -147,16 +150,17 @@ class MainWindow(SessionWindow):
         layout.addWidget(self.input_panel)
         self.update_reference_input()
         state = QHBoxLayout()
-        self.status = label("导入或直接录音开始。辅助文本可留空。", "muted")
+        self.status = label(tr('导入或直接录音开始。辅助文本可留空。'), "muted")
         self.status.setWordWrap(False)
         self.status.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         state.addWidget(self.status, 1)
         self.model_badge = label("", "muted")
+        self.model_badge.setWordWrap(False)
         state.addWidget(self.model_badge)
-        self.enhance_button = button("补充节奏分析", self.enhance_record)
+        self.enhance_button = button(tr('补充节奏分析'), self.enhance_record)
         self.enhance_button.hide()
         state.addWidget(self.enhance_button)
-        self.cancel_button = button("取消任务", self.cancel_job)
+        self.cancel_button = button(tr('取消任务'), self.cancel_job)
         self.cancel_button.hide()
         state.addWidget(self.cancel_button)
         layout.addLayout(state)
@@ -169,13 +173,13 @@ class MainWindow(SessionWindow):
         self.welcome.setObjectName("card")
         welcome_layout = QVBoxLayout(self.welcome)
         welcome_layout.addStretch()
-        welcome_title = label("从一段英语录音开始", "brand")
+        welcome_title = label(tr('从一段英语录音开始'), "brand")
         welcome_title.setAlignment(Qt.AlignCenter)
         welcome_layout.addWidget(welcome_title)
-        welcome_note = label("导入或录音  →  点击正文标记看图  →  听自己、听示范、复录一句")
+        welcome_note = label(tr('导入或录音  →  点击正文标记看图  →  听自己、听示范、复录一句'))
         welcome_note.setAlignment(Qt.AlignCenter)
         welcome_layout.addWidget(welcome_note)
-        welcome_detail = label("音频在本机分析。首次使用可在「更多 → 维护与模型」准备模型。", "muted")
+        welcome_detail = label(tr('音频在本机分析。首次使用可在「更多 → 维护与模型」准备模型。'), "muted")
         welcome_detail.setAlignment(Qt.AlignCenter)
         welcome_layout.addWidget(welcome_detail)
         welcome_layout.addStretch()
@@ -187,67 +191,67 @@ class MainWindow(SessionWindow):
         work.setContentsMargins(0, 0, 0, 0)
         work.setSpacing(3)
         row = QHBoxLayout()
-        self.record_name = label("录音证据", "muted")
+        self.record_name = label(tr('录音证据'), "muted")
         self.record_name.setWordWrap(False)
         self.record_name.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         row.addWidget(self.record_name, 1)
-        self.reference_badge = label("未添加示范", "muted")
+        self.reference_badge = label(tr('未添加示范'), "muted")
         self.reference_badge.setWordWrap(False)
         self.reference_badge.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         row.addWidget(self.reference_badge, 1)
         self.view_mode = QComboBox()
-        for title,key in (("自己的语音","user"),("示范语音","reference"),("对比 · 逐词对齐","compare")):
+        for title,key in ((tr('自己的语音'),"user"),(tr('示范语音'),"reference"),(tr('对比 · 逐词对齐'),"compare")):
             self.view_mode.addItem(title,key)
         self.view_mode.currentIndexChanged.connect(self.refresh_comparison_graphs)
         row.addWidget(self.view_mode)
-        self.reference_button_menu = button("添加示范")
+        self.reference_button_menu = button(tr('添加示范'))
         reference_menu = QMenu(self.reference_button_menu)
-        self.generate_reference_action = reference_menu.addAction("生成神经示范…", self.generate_speech_reference)
-        self.import_reference_action = reference_menu.addAction("导入同文本示范…", self.import_speech_reference)
-        self.reference_play_all_button = reference_menu.addAction("试听示范整段", lambda: self.play_reference_selection(whole=True))
+        self.generate_reference_action = reference_menu.addAction(tr('生成神经示范…'), self.generate_speech_reference)
+        self.import_reference_action = reference_menu.addAction(tr('导入同文本示范…'), self.import_speech_reference)
+        self.reference_play_all_button = reference_menu.addAction(tr('试听示范整段'), lambda: self.play_reference_selection(whole=True))
         reference_menu.addSeparator()
-        self.prepare_voice_action = reference_menu.addAction("准备 / 校验神经语音模型", self.prepare_neural_voice)
-        self.remove_reference_action = reference_menu.addAction("移除示范关联", self.remove_speech_reference)
+        self.prepare_voice_action = reference_menu.addAction(tr('准备 / 校验神经语音模型'), self.prepare_neural_voice)
+        self.remove_reference_action = reference_menu.addAction(tr('移除示范关联'), self.remove_speech_reference)
         self.reference_button_menu.setMenu(reference_menu)
         row.addWidget(self.reference_button_menu)
         self.zoom = QComboBox()
         for factor in (1, 2, 4, 8):
-            self.zoom.addItem("整段" if factor == 1 else f"放大 {factor}×", factor)
+            self.zoom.addItem(tr('整段') if factor == 1 else tr('放大 {0}×', factor), factor)
         self.zoom.currentIndexChanged.connect(self.change_zoom)
         row.addWidget(self.zoom)
-        self.focus_view_button = button("聚焦选区", self.toggle_focus_view)
+        self.focus_view_button = button(tr('聚焦选区'), self.toggle_focus_view)
         row.addWidget(self.focus_view_button)
-        self.graph_options_button = button("图表设置")
+        self.graph_options_button = button(tr('图表设置'))
         self.graph_options_menu = QMenu(self.graph_options_button)
         self.graph_options_button.setMenu(self.graph_options_menu)
         row.addWidget(self.graph_options_button)
         work.addLayout(row)
-        self.comparison_note = label("青色：你的录音 · 添加示范后在主图直接对比", "muted")
+        self.comparison_note = label(tr('青色：你的录音 · 添加示范后在主图直接对比'), "muted")
         work.addWidget(self.comparison_note)
         pg.setConfigOptions(antialias=True)
-        self.wave = self.create_graph("波形", "幅度", (-1, 1))
-        self.spectrum = self.create_graph("你的频谱", "Hz", (0, 8000))
-        self.reference_spectrum = self.create_graph("示范频谱", "Hz", (0, 8000))
-        self.pitch = self.create_graph("音高", "Hz", (60, 500))
-        self.energy = self.create_graph("能量", "dBFS", (-70, 0))
+        self.wave = self.create_graph(tr('波形'), tr('幅度'), (-1, 1))
+        self.spectrum = self.create_graph(tr('你的频谱'), "Hz", (0, 8000))
+        self.reference_spectrum = self.create_graph(tr('示范频谱'), "Hz", (0, 8000))
+        self.pitch = self.create_graph(tr('音高'), "Hz", (60, 500))
+        self.energy = self.create_graph(tr('能量'), "dBFS", (-70, 0))
         from .word_track import WordTrack
         self.word_track = WordTrack(self.wave)
         self.word_track.selected.connect(lambda i: self.transcript_clicked(f"word:{i}"))
         self.word_track.played.connect(lambda i: self.select_word(i, play=True))
         work.addWidget(self.word_track)
         spectrum_controls = QVBoxLayout()
-        self.detail_toggle = QCheckBox("显示频谱、音高和能量")
+        self.detail_toggle = QCheckBox(tr('显示频谱、音高和能量'))
         self.detail_toggle.setChecked(True)
         self.detail_toggle.toggled.connect(self.set_evidence_mode)
         spectrum_controls.addWidget(self.detail_toggle)
-        spectrum_controls.addWidget(label("频率范围", "muted"))
+        spectrum_controls.addWidget(label(tr('频率范围'), "muted"))
         self.spectrum_band = QComboBox()
-        self.spectrum_band.addItem("全频 0–8 kHz", 8000)
-        self.spectrum_band.addItem("细看 0–4 kHz", 4000)
+        self.spectrum_band.addItem(tr('全频 0–8 kHz'), 8000)
+        self.spectrum_band.addItem(tr('细看 0–4 kHz'), 4000)
         self.spectrum_band.currentIndexChanged.connect(self.update_spectrum_view)
         spectrum_controls.addWidget(self.spectrum_band)
         self.spectrum_contrast = QComboBox()
-        for text,value in (("常规对比",70),("弱音细节",80),("突出强能量",50)):
+        for text,value in ((tr('常规对比'),70),(tr('弱音细节'),80),(tr('突出强能量'),50)):
             self.spectrum_contrast.addItem(text,value)
         self.spectrum_contrast.currentIndexChanged.connect(self.update_spectrum_view)
         spectrum_controls.addWidget(self.spectrum_contrast)
@@ -265,15 +269,15 @@ class MainWindow(SessionWindow):
             graph.hideAxis("bottom")
         self.reference_spectrum.hide()
         playback = QHBoxLayout()
-        self.play_button = button("播放", self.toggle_play)
+        self.play_button = button(tr('播放'), self.toggle_play)
         playback.addWidget(self.play_button)
-        self.play_all_button = button("听整段", self.play_all)
+        self.play_all_button = button(tr('听整段'), self.play_all)
         playback.addWidget(self.play_all_button)
-        self.selection_play_button = button("A · 听自己", self.play_selected)
-        self.reference_play_button = button("B · 听示范", self.play_reference_selection)
+        self.selection_play_button = button(tr('A · 听自己'), self.play_selected)
+        self.reference_play_button = button(tr('B · 听示范'), self.play_reference_selection)
         playback.addWidget(self.selection_play_button)
         playback.addWidget(self.reference_play_button)
-        self.loop = QCheckBox("循环")
+        self.loop = QCheckBox(tr('循环'))
         playback.addWidget(self.loop)
         self.rate = QComboBox()
         for value in (.75,1.,1.1,1.25): self.rate.addItem(f"{value:g}×",value)
@@ -285,51 +289,51 @@ class MainWindow(SessionWindow):
         playback.addWidget(self.clock,1)
         self.playing_label = label("", "muted")
         playback.addWidget(self.playing_label)
-        self.fragment_tools_button = button("选区工具")
+        self.fragment_tools_button = button(tr('选区工具'))
         self.fragment_tools_menu = QMenu(self.fragment_tools_button)
         self.fragment_tools_button.setMenu(self.fragment_tools_menu)
-        self.context_play_button = self.fragment_tools_menu.addAction("回听前后文",self.replay_context)
-        self.adjust_button = self.fragment_tools_menu.addAction("微调回听起止",self.adjust_selection)
-        self.lookup_button = self.fragment_tools_menu.addAction("查词 / 读音参考",self.lookup_selected)
-        self.measurement_action = self.fragment_tools_menu.addAction("查看选区依据与练法",self.show_selection_evidence)
-        self.tail_protection = QCheckBox("尾音保护")
+        self.context_play_button = self.fragment_tools_menu.addAction(tr('回听前后文'),self.replay_context)
+        self.adjust_button = self.fragment_tools_menu.addAction(tr('微调回听起止'),self.adjust_selection)
+        self.lookup_button = self.fragment_tools_menu.addAction(tr('查词 / 读音参考'),self.lookup_selected)
+        self.measurement_action = self.fragment_tools_menu.addAction(tr('查看选区依据与练法'),self.show_selection_evidence)
+        self.tail_protection = QCheckBox(tr('尾音保护'))
         self.tail_protection.setChecked(True)
         self.tail_protection.hide()
-        self.tail_action = self.fragment_tools_menu.addAction("尾音保护")
+        self.tail_action = self.fragment_tools_menu.addAction(tr('尾音保护'))
         self.tail_action.setCheckable(True)
         self.tail_action.setChecked(True)
-        self.tail_action.setToolTip("试听前 25ms、尾部最多 90ms，可能含邻词过渡；不修改词界测量。")
+        self.tail_action.setToolTip(tr('试听前 25ms、尾部最多 90ms，可能含邻词过渡；不修改词界测量。'))
         self.tail_action.toggled.connect(self.tail_protection.setChecked)
         self.tail_protection.toggled.connect(self.tail_action.setChecked)
         playback.addWidget(self.fragment_tools_button)
-        self.practice_button = button("录这一段",self.start_practice,True)
+        self.practice_button = button(tr('录这一段'),self.start_practice,True)
         playback.addWidget(self.practice_button)
-        self.comparison_button = button("复录结果",self.show_practice)
+        self.comparison_button = button(tr('复录结果'),self.show_practice)
         playback.addWidget(self.comparison_button)
         work.addLayout(playback)
         row = QHBoxLayout()
-        self.stress_hint = label("词典重音：点一个单词查看　★ 主重音 / ◇ 次重音", "muted")
+        self.stress_hint = label(tr('词典重音：点一个单词查看\u3000★ 主重音 / ◇ 次重音'), "muted")
         self.stress_hint.setTextFormat(Qt.RichText)
         self.stress_hint.setWordWrap(False)
         self.stress_hint.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
         row.addWidget(self.stress_hint,1)
-        self.focus_check = QCheckBox("有意强调，保留强读")
+        self.focus_check = QCheckBox(tr('有意强调，保留强读'))
         self.focus_check.toggled.connect(self.set_intentional_focus)
         row.addWidget(self.focus_check)
-        self.stress_toggle = QCheckBox("词典重音")
-        self.stress_toggle.setToolTip("粗体字母标出词典重音；点词查看音节位置。")
+        self.stress_toggle = QCheckBox(tr('词典重音'))
+        self.stress_toggle.setToolTip(tr('粗体字母标出词典重音；点词查看音节位置。'))
         self.stress_toggle.setChecked(True)
         self.stress_toggle.toggled.connect(lambda checked: self.transcript.toggle_stress(checked))
         row.addWidget(self.stress_toggle)
-        self.annotation_toggle = QCheckBox("问题标记")
+        self.annotation_toggle = QCheckBox(tr('问题标记'))
         self.annotation_toggle.setChecked(True)
         self.annotation_toggle.toggled.connect(lambda state: self.transcript.toggle_annotations(state))
         row.addWidget(self.annotation_toggle)
-        self.text_tools_button = button("文本工具")
+        self.text_tools_button = button(tr('文本工具'))
         text_menu = QMenu(self.text_tools_button)
-        self.edit_transcript_action = text_menu.addAction("修正识别文字",self.edit_transcript)
-        self.expand_text_action = text_menu.addAction("放大阅读",self.expand_transcript)
-        self.edit_reference_action = text_menu.addAction("修正当前辅助文本",self.edit_current_reference)
+        self.edit_transcript_action = text_menu.addAction(tr('修正识别文字'),self.edit_transcript)
+        self.expand_text_action = text_menu.addAction(tr('放大阅读'),self.expand_transcript)
+        self.edit_reference_action = text_menu.addAction(tr('修正当前辅助文本'),self.edit_current_reference)
         self.text_tools_button.setMenu(text_menu)
         row.addWidget(self.text_tools_button)
         work.addLayout(row)
@@ -339,7 +343,7 @@ class MainWindow(SessionWindow):
         self.transcript.wordsSelected.connect(self.select_word_range)
         self.transcript.wordDoubleClicked.connect(lambda i: self.select_word(i,play=True))
         work.addWidget(self.transcript,3)
-        self.issue_summary = label("点正文标记查看依据", "muted")
+        self.issue_summary = label(tr('点正文标记查看依据'), "muted")
         self.issue_summary.setWordWrap(False)
         self.issue_summary.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
         work.addWidget(self.issue_summary)
@@ -351,29 +355,29 @@ class MainWindow(SessionWindow):
     def show_habits(self):
         if self.result:
             from .learning import habits_html
-            self.browser_dialog("习惯回顾 · 待回听确认", habits_html(self.result, self.store.recent()))
+            self.browser_dialog(tr('习惯回顾 · 待回听确认'), habits_html(self.result, self.store.recent()))
 
     def build_dictionary_dialog(self):
         self.dictionary_dialog = QDialog(self)
-        self.dictionary_dialog.setWindowTitle("词典 · 读音与重音参考")
+        self.dictionary_dialog.setWindowTitle(tr('词典 · 读音与重音参考'))
         self.dictionary_dialog.resize(690, 560)
         layout = QVBoxLayout(self.dictionary_dialog)
         row = QHBoxLayout()
         self.search_word = QLineEdit()
-        self.search_word.setPlaceholderText("输入英文单词")
+        self.search_word.setPlaceholderText(tr('输入英文单词'))
         self.search_word.returnPressed.connect(self.search_dictionary)
         row.addWidget(self.search_word,1)
-        row.addWidget(button("查词",self.search_dictionary))
+        row.addWidget(button(tr('查词'),self.search_dictionary))
         layout.addLayout(row)
         self.dictionary_view = PagedText()
         self.dictionary_view.anchorClicked.connect(self.follow_link)
-        self.dictionary_view.setHtml("<p>词典提供音标、释义和词重音参考；读法变体需结合上下文。</p>")
+        self.dictionary_view.setHtml(tr('<p>词典提供音标、释义和词重音参考；读法变体需结合上下文。</p>'))
         layout.addWidget(self.dictionary_view,1)
         row = QHBoxLayout()
-        self.save_word_button = button("收藏当前词条",self.save_word)
+        self.save_word_button = button(tr('收藏当前词条'),self.save_word)
         self.save_word_button.setEnabled(False)
         row.addWidget(self.save_word_button)
-        row.addWidget(button("关闭",self.dictionary_dialog.hide))
+        row.addWidget(button(tr('关闭'),self.dictionary_dialog.hide))
         layout.addLayout(row)
 
     def show_dictionary(self):
@@ -384,28 +388,100 @@ class MainWindow(SessionWindow):
     def build_tools_menu(self):
         menu = QMenu(self.tools_button)
         self.tools_button.setMenu(menu)
+        self.language_menu = menu.addMenu(tr("界面语言"))
+        from .i18n import LANGUAGES
+        for code, name in LANGUAGES.items():
+            action = self.language_menu.addAction(name)
+            action.setCheckable(True)
+            action.setChecked(code == language())
+            action.triggered.connect(lambda checked=False, value=code: self.change_language(value))
+        menu.addSeparator()
         self.record_actions = []
-        for title, callback in (("习惯回顾", self.show_habits), ("完整声学报告", self.show_report),
-                                ("同文本时长对比", self.compare_history),
-                                ("导出 HTML…", lambda: self.export("html")),
-                                ("导出 JSON…", lambda: self.export("json"))):
+        for title, callback in ((tr('习惯回顾'), self.show_habits), (tr('完整声学报告'), self.show_report),
+                                (tr('同文本时长对比'), self.compare_history),
+                                (tr('导出 HTML…'), lambda: self.export("html")),
+                                (tr('导出 JSON…'), lambda: self.export("json"))):
             self.record_actions.append(menu.addAction(title, callback))
         menu.addSeparator()
-        menu.addAction("离线词典", self.show_dictionary)
-        menu.addAction("生词本", self.show_vocabulary)
-        menu.addAction("方法与边界", self.show_methods)
-        maintenance = menu.addMenu("维护与模型")
-        self.model_action = maintenance.addAction("本地分析模型", self.show_models)
-        self.voice_model_action = maintenance.addAction("神经语音模型", self.prepare_neural_voice)
-        for title, callback in (("补充轻重分析", self.refresh_light_heavy),
-                                ("重新对齐当前录音", self.realign_record)):
+        menu.addAction(tr('离线词典'), self.show_dictionary)
+        menu.addAction(tr('生词本'), self.show_vocabulary)
+        menu.addAction(tr('方法与边界'), self.show_methods)
+        maintenance = menu.addMenu(tr('维护与模型'))
+        self.model_action = maintenance.addAction(tr('本地分析模型'), self.show_models)
+        self.voice_model_action = maintenance.addAction(tr('神经语音模型'), self.prepare_neural_voice)
+        for title, callback in ((tr('补充轻重分析'), self.refresh_light_heavy),
+                                (tr('重新对齐当前录音'), self.realign_record)):
             self.record_actions.append(maintenance.addAction(title, callback))
-        cpu_action = maintenance.addAction("仅用 CPU")
+        cpu_action = maintenance.addAction(tr('仅用 CPU'))
         cpu_action.setCheckable(True)
         cpu_action.toggled.connect(self.cpu.setChecked)
         self.cpu.toggled.connect(cpu_action.setChecked)
         menu.addSeparator()
-        self.record_actions.append(menu.addAction("删除当前录音…", self.delete_history))
+        self.record_actions.append(menu.addAction(tr('删除当前录音…'), self.delete_history))
+
+    def change_language(self, value):
+        """Rebuild presentation while retaining the current record and user state."""
+        from .i18n import save_language
+        if value == language():
+            return
+        if self.is_busy():
+            self.status.setText(tr("请等待当前任务完成后切换语言。"))
+            return
+        try:
+            save_language(value)
+        except OSError as error:
+            self.status.setText(tr("语言设置保存失败：{0}", str(error)))
+            return
+        from .i18n import install_qt_language
+        install_qt_language(QApplication.instance())
+        self.stop_segment()
+        self.player.pause()
+        result = self.result
+        drafts = self.analysis_draft()
+        selected, width, start = self.selected_words, self.window_seconds, self.view_start
+        mode, position = self.view_mode.currentIndex(), self.player.position()
+        choices = {name: getattr(self, name).currentIndex()
+                   for name in ("rate", "spectrum_band", "spectrum_contrast", "zoom")}
+        dictionary_entry = self.dictionary_entry
+        toggles = {name: getattr(self, name).isChecked() for name in
+                   ("cpu", "stress_toggle", "annotation_toggle", "tail_protection", "detail_toggle", "loop")}
+        input_visible = self.input_panel.isVisible()
+        self.dictionary_dialog.close()
+        self.dictionary_dialog.deleteLater()
+        self.reference.deleteLater()
+        self.edit_text.deleteLater()
+        old = self.takeCentralWidget()
+        old.deleteLater()
+        self.graph_cursors, self.selections, self.graphs = [], [], []
+        self.reference_cursors, self.word_guides = [], []
+        self._plot_key = None
+        self.build_ui()
+        self.setWindowTitle(tr("PTE 练声 · 英语语流分析"))
+        self.refresh_history()
+        self.refresh_models()
+        for name in ("rate", "spectrum_band", "spectrum_contrast"):
+            getattr(self, name).setCurrentIndex(choices[name])
+        if result:
+            # Changing presentation never schedules a record migration.
+            self._enhancement_attempts.add(result["id"])
+            self.render_result(result)
+            self.view_mode.setCurrentIndex(mode)
+            self.window_seconds = width
+            self.set_view(start)
+            with QSignalBlocker(self.zoom):
+                self.zoom.setCurrentIndex(choices["zoom"])
+            if selected:
+                self.select_word_range(*selected)
+            self.player.setPosition(position)
+        self.source.setText(drafts[0])
+        self.reference.setPlainText(drafts[1])
+        self.update_reference_input()
+        if dictionary_entry:
+            self.render_dictionary(dictionary_entry)
+        for name, checked in toggles.items():
+            getattr(self, name).setChecked(checked)
+        self.input_panel.setVisible(input_visible)
+        self.update_controls()
 
     def show_input(self):
         self.input_panel.setVisible(True)
@@ -424,12 +500,13 @@ class MainWindow(SessionWindow):
         if not hasattr(self, "record_actions"):
             return
         busy = self._ui_busy
+        self.language_menu.setEnabled(not busy)
         has_result = self.result is not None
         self.workspace.setVisible(has_result)
         self.welcome.setVisible(not has_result)
         if not has_result:
             self.input_panel.setVisible(True)
-        self.new_source_button.setText("收起输入" if has_result and self.input_panel.isVisible() else "新录音")
+        self.new_source_button.setText(tr('收起输入') if has_result and self.input_panel.isVisible() else tr('新录音'))
         self.new_source_button.setEnabled(not busy)
         self.import_button.setEnabled(not busy)
         self.record_button.setEnabled(not busy)
@@ -457,9 +534,9 @@ class MainWindow(SessionWindow):
         self.adjust_button.setEnabled(bool(active and bounds))
         self.lookup_button.setEnabled(bool(active and selection and selection[0] == selection[1]))
         self.focus_view_button.setEnabled(bool(has_result and bounds))
-        self.focus_view_button.setText("放大选区")
+        self.focus_view_button.setText(tr('放大选区'))
         self.practice_button.setEnabled(bool(active and self.active_assignment))
-        self.practice_button.setToolTip("录下当前练习短语，与这次原音比较" if self.active_assignment else "先点击正文单词或拖选短语")
+        self.practice_button.setToolTip(tr('录下当前练习短语，与这次原音比较') if self.active_assignment else tr('先点击正文单词或拖选短语'))
         self.focus_check.setEnabled(not busy)
         self.measurement_action.setEnabled(bool(has_result and selection))
         reference = self.result.get("speech_reference") if has_result else None
@@ -469,12 +546,12 @@ class MainWindow(SessionWindow):
         self.view_mode.setEnabled(has_result)
         if reference:
             provenance = reference.get("provenance",{})
-            self.reference_badge.setText(provenance.get("label","示范") + " · " + self.reference_comparison.get("status",""))
+            self.reference_badge.setText(message(provenance.get("label",tr('示范'))) + " · " + message(self.reference_comparison.get("status","")))
             self.reference_badge.setToolTip(reference["audio"]["name"] + "\n" + provenance.get("voice","")
-                                           + "\n切换示范模式可查看原始声学数据。")
+                                           + tr('\n切换示范模式可查看原始声学数据。'))
         else:
-            self.reference_badge.setText("未添加示范")
-            self.reference_badge.setToolTip("导入同文本录音或生成离线神经示范")
+            self.reference_badge.setText(tr('未添加示范'))
+            self.reference_badge.setToolTip(tr('导入同文本录音或生成离线神经示范'))
         from .reference_audio import mapped_range
         paired = bool(reference and selection and mapped_range(self.result, reference, self.reference_comparison, *selection))
         self.reference_play_button.setEnabled(bool(active and reference and (paired or selection is None)))
@@ -484,13 +561,13 @@ class MainWindow(SessionWindow):
         self.generate_reference_action.setEnabled(can_generate)
         self.import_reference_action.setEnabled(can_generate)
         self.reference_button_menu.setEnabled(can_generate)
-        self.reference_button_menu.setText("示范设置" if reference else "添加示范")
+        self.reference_button_menu.setText(tr('示范设置') if reference else tr('添加示范'))
         if not reference:
-            self.reference_play_button.setToolTip("先添加同文本示范")
+            self.reference_play_button.setToolTip(tr('先添加同文本示范'))
         elif selection and not paired:
-            self.reference_play_button.setToolTip("选区缺少可靠对应；可在示范设置试听整段")
+            self.reference_play_button.setToolTip(tr('选区缺少可靠对应；可在示范设置试听整段'))
         else:
-            self.reference_play_button.setToolTip("试听同一段示范，正文保持原音位置")
+            self.reference_play_button.setToolTip(tr('试听同一段示范，正文保持原音位置'))
         self.update_transport()
 
     def set_busy(self, busy):
@@ -503,11 +580,11 @@ class MainWindow(SessionWindow):
         use_segment = bool(self.segment_player and (self.segment_active or self.reference_playing))
         media = self.segment_player if use_segment else self.player
         playing = media.playbackState() == QMediaPlayer.PlayingState
-        self.play_button.setText("暂停" if playing else "继续" if media.position() > 0 and media.mediaStatus() != QMediaPlayer.EndOfMedia else "播放")
+        self.play_button.setText(tr('暂停') if playing else tr('继续') if media.position() > 0 and media.mediaStatus() != QMediaPlayer.EndOfMedia else tr('播放'))
         self.play_button.setEnabled(bool(self.result))
         self.play_all_button.setEnabled(bool(self.result))
-        self.playing_label.setText(("示范" if self.reference_playing else "你的片段" if self.segment_active else
-                                   "示范待播放" if self.plot_context.get("mode")=="reference" else "你的整段")
+        self.playing_label.setText((tr('示范') if self.reference_playing else tr('你的片段') if self.segment_active else
+                                   tr('示范待播放') if self.plot_context.get("mode")=="reference" else tr('你的整段'))
                                   if self.result else "")
 
     def set_evidence_mode(self, enabled):
@@ -516,22 +593,22 @@ class MainWindow(SessionWindow):
         self.reference_spectrum.setVisible(bool(enabled and self.plot_context.get("mode") in ("reference","compare")))
         self.wave.setMaximumHeight(16777215 if enabled else 135)
         self.wave.setMinimumHeight(48 if enabled else 90)
-        self.wave.setLabel("bottom", "示范原始时间" if self.plot_context.get("mode")=="reference" else "你的录音时间", units="s")
+        self.wave.setLabel("bottom", tr('示范原始时间') if self.plot_context.get("mode")=="reference" else tr('你的录音时间'), units="s")
         self.wave.showAxis("bottom", not enabled)
 
     def update_reference_input(self):
-        self.reference_button.setText("辅助文本 · 已填" if self.reference.toPlainText().strip() else "辅助文本 · 可选")
-        self.reference_button.setToolTip("只填写这段录音对应的英文；留空也可分析。用于核对识别与辅助分组，不评价回答内容。")
+        self.reference_button.setText(tr('辅助文本 · 已填') if self.reference.toPlainText().strip() else tr('辅助文本 · 可选'))
+        self.reference_button.setToolTip(tr('只填写这段录音对应的英文；留空也可分析。用于核对识别与辅助分组，不评价回答内容。'))
 
     def record_answer(self):
         if self.is_busy():
             return
         from .practice import PracticeDialog
-        assignment = {"kind": "answer", "word": "英语语流", "goal": "记录自然说话状态，观察发音、停顿与重弱读",
+        assignment = {"kind": "answer", "word": tr('英语语流'), "goal": tr('记录自然说话状态，观察发音、停顿与重弱读'),
                       "text": self.reference.toPlainText(),
-                      "steps": ["保持设备与距离稳定，用平时的节奏说一段英语。",
-                                "不刻意加速、喊响或压低全部虚词；保留自然换气。",
-                                "录后先试听，再分析并选一处精练。"]}
+                      "steps": [tr('保持设备与距离稳定，用平时的节奏说一段英语。'),
+                                tr('不刻意加速、喊响或压低全部虚词；保留自然换气。'),
+                                tr('录后先试听，再分析并选一处精练。')]}
         self.stop_segment()
         self.player.pause()
         dialog = PracticeDialog(assignment, self)
@@ -555,7 +632,7 @@ class MainWindow(SessionWindow):
         return graph
 
     def browse_audio(self):
-        path, _ = QFileDialog.getOpenFileName(self, "导入录音", "", "录音 (*.wav *.mp3)")
+        path, _ = QFileDialog.getOpenFileName(self, tr('导入录音'), "", tr('录音 (*.wav *.mp3)'))
         if path:
             self.select_source(path)
 
@@ -614,10 +691,10 @@ class MainWindow(SessionWindow):
         self.window_seconds = result["audio"]["duration"]
         with QSignalBlocker(self.zoom):
             self.zoom.setCurrentIndex(0)
-        self.record_name.setText(result["audio"]["name"] + f" · {result['audio']['duration']:.2f} 秒")
+        self.record_name.setText(result["audio"]["name"] + tr(' · {0} 秒', f'{result['audio']['duration']:.2f}'))
         self.record_name.setToolTip(result["audio"]["name"])
-        self.status.setText(result["status"])
-        self.status.setToolTip(result["status"])
+        self.status.setText(message(result["status"]))
+        self.status.setToolTip(message(result["status"]))
         self.edit_text.setPlainText(result.get("transcript", ""))
         from .alignment import REVISION as ALIGNMENT_REVISION
         from .phrasing import REVISION as PHRASING_REVISION
@@ -637,13 +714,13 @@ class MainWindow(SessionWindow):
             self.comparison_button.setVisible(True)
         alignment = result.get("alignment", {})
         if alignment:
-            self.status.setText(f"{result['status']} · 声学对齐 {alignment.get('aligned', 0)}/{alignment.get('total', 0)} 词")
+            self.status.setText(tr('{0} · 声学对齐 {1}/{2} 词', message(result['status']), alignment.get('aligned', 0), alignment.get('total', 0)))
         self.clip = None
         self.player.setSource(QUrl.fromLocalFile(result["audio"]["playback_path"]))
         self._loading_result = False
         self.position_changed(0)
         if needs_enhancement:
-            self.status.setText("正在更新语流与示范分析，原音和原始识别保留。")
+            self.status.setText(tr('正在更新语流与示范分析，原音和原始识别保留。'))
             if (result["id"] not in self._enhancement_attempts
                     and Path(result["audio"]["playback_path"]).is_file()):
                 identity = result["id"]
@@ -743,13 +820,13 @@ class MainWindow(SessionWindow):
                 graph.addItem(image)
                 if name=="user":self.spectrum_image=image
                 else:self.reference_spectrum_image=image
-        self.wave.setLabel("left","波形","",**{"font-size":"9pt"})
-        self.wave.setToolTip("对比时各自峰值归一；不比较绝对音量。" if active else "原始采样幅度")
+        self.wave.setLabel("left",tr('波形'),"",**{"font-size":"9pt"})
+        self.wave.setToolTip(tr('对比时各自峰值归一；不比较绝对音量。') if active else tr('原始采样幅度'))
         self.wave.setYRange(-1,1,padding=.03)
-        self.pitch.setLabel("left","音高","st" if active else "Hz",**{"font-size":"9pt"})
-        self.energy.setLabel("left","能量","dB" if active else "dBFS",**{"font-size":"9pt"})
-        self.pitch.setToolTip("st=相对各自中位F0的半音；缺口不插值。" if active else "F0 原始 Hz")
-        self.energy.setToolTip("各自整段语音帧中位能量为0 dB；显示时间对齐不改变原测量。" if active else "原始 RMS dBFS")
+        self.pitch.setLabel("left",tr('音高'),"st" if active else "Hz",**{"font-size":"9pt"})
+        self.energy.setLabel("left",tr('能量'),"dB" if active else "dBFS",**{"font-size":"9pt"})
+        self.pitch.setToolTip(tr('st=相对各自中位F0的半音；缺口不插值。') if active else tr('F0 原始 Hz'))
+        self.energy.setToolTip(tr('各自整段语音帧中位能量为0 dB；显示时间对齐不改变原测量。') if active else tr('原始 RMS dBFS'))
         for kind,graph,default in (("pitch",self.pitch,(-6,6) if active else (60,500)),
                                    ("energy",self.energy,(-40,10) if active else (-70,0))):
             if active:
@@ -765,7 +842,7 @@ class MainWindow(SessionWindow):
             ref_cursor=pg.InfiniteLine(0,pen=pg.mkPen("#a17dc1",width=1.5,style=Qt.DashLine))
             ref_cursor.hide();graph.addItem(ref_cursor);self.reference_cursors.append(ref_cursor)
         self.cursor=self.graph_cursors[0]
-        self.comparison_note.setText(context.get("note","你的录音 · 原始声学单位"))
+        self.comparison_note.setText(context.get("note",tr('你的录音 · 原始声学单位')))
         if active:
             for segment in context["segments"]:
                 if segment.get("approximate"):
@@ -773,7 +850,7 @@ class MainWindow(SessionWindow):
                                              brush=pg.mkBrush(167,120,208,28),pen=pg.mkPen(None))
                     band.setAcceptedMouseButtons(Qt.NoButton)
                     self.reference_spectrum.addItem(band)
-        self.comparison_note.setToolTip("淡紫带内词界为近似映射；声音数据完整保留。\n查看真实时长，请切换自己的语音或示范语音。")
+        self.comparison_note.setToolTip(tr('淡紫带内词界为近似映射；声音数据完整保留。\n查看真实时长，请切换自己的语音或示范语音。'))
         self.set_evidence_mode(self.detail_toggle.isChecked())
         self.update_spectrum_view()
         if self.selected_words:
@@ -943,7 +1020,7 @@ class MainWindow(SessionWindow):
 
     def expand_transcript(self):
         if self.result:
-            self.browser_dialog("完整转写", "<p style='font-size:16pt;line-height:1.5'>" + " ".join(
+            self.browser_dialog(tr('完整转写'), "<p style='font-size:16pt;line-height:1.5'>" + " ".join(
                 f'<a href="word:{i}">{esc(w["text"])}</a>' for i,w in enumerate(self.result["words"])) + "</p>")
 
     def render_dictionary(self, entry):
@@ -953,22 +1030,13 @@ class MainWindow(SessionWindow):
         query, word = entry["query"], entry["word"]
         if not entry["found"] and not entry["ipa_us"]:
             alternatives = " ".join(f'<a href="dict:{esc(s)}">{esc(s)}</a>' for s in entry["suggestions"])
-            self.dictionary_view.setHtml(f"<h2>{esc(query)}</h2><p>本地词库未收录，不生成猜测释义。</p>"
-                                         f"<p>{alternatives}</p><small>{esc(entry['source'])}</small>")
+            self.dictionary_view.setHtml(tr('<h2>{0}</h2><p>本地词库未收录，不生成猜测释义。</p><p>{1}</p><small>{2}</small>', esc(query), alternatives, esc(message(entry['source']))))
             return
         definition = esc(entry.get("definition", "")).replace("\n", "<br>")
         translation = esc(entry.get("translation", "")).replace("\n", "<br>")
-        lemma = f"<p>按词形定位到：<b>{esc(word)}</b></p>" if query != word else ""
+        lemma = tr('<p>按词形定位到：<b>{0}</b></p>', esc(word)) if query != word else ""
         self.dictionary_view.setHtml(
-            f"<h2>{esc(query)}</h2>{lemma}<p><b>词典音标</b> /{esc(entry.get('phonetic') or '未收录')}/<br>"
-            f"<small>ECDICT，主要采用英式音标。</small></p>"
-            f"<p><b>美式参考</b> /{esc(' / '.join(entry['ipa_us']) or '未收录')}/<br><small>CMUdict 音素转写，可有多个变体。</small></p>"
-            f"<p><b>音节重音</b> {esc(' / '.join(entry['stress_patterns']) or '未收录')}<br>"
-            "<small>1 主重音 · 2 次重音 · 0 非重读；依次对应音节。</small></p>"
-            f"<h3>中文释义</h3><p>{translation or '未收录'}</p><h3>英文释义</h3><p>{definition or '未收录'}</p>"
-            f"<h3>词形</h3><p>{esc(entry.get('forms') or '未收录')}</p>"
-            "<p><small>p 过去式 · d 过去分词 · i 现在分词 · 3 第三人称 · s 复数 · r/t 比较/最高级 · 0 原形</small></p>"
-            f"<p><small>{esc(entry['source'])}。变体不等于该句唯一正确读法。</small></p>")
+            tr('<h2>{0}</h2>{1}<p><b>词典音标</b> /{2}/<br><small>ECDICT，主要采用英式音标。</small></p><p><b>美式参考</b> /{3}/<br><small>CMUdict 音素转写，可有多个变体。</small></p><p><b>音节重音</b> {4}<br><small>1 主重音 · 2 次重音 · 0 非重读；依次对应音节。</small></p><h3>中文释义</h3><p>{5}</p><h3>英文释义</h3><p>{6}</p><h3>词形</h3><p>{7}</p><p><small>p 过去式 · d 过去分词 · i 现在分词 · 3 第三人称 · s 复数 · r/t 比较/最高级 · 0 原形</small></p><p><small>{8}。变体不等于该句唯一正确读法。</small></p>', esc(query), lemma, esc(entry.get('phonetic') or tr('未收录')), esc(' / '.join(entry['ipa_us']) or tr('未收录')), esc(' / '.join(entry['stress_patterns']) or tr('未收录')), translation or tr('未收录'), definition or tr('未收录'), esc(entry.get('forms') or tr('未收录')), esc(message(entry['source']))))
 
     def search_dictionary(self):
         text = self.search_word.text().strip()
@@ -979,7 +1047,7 @@ class MainWindow(SessionWindow):
     def save_word(self):
         if self.dictionary_entry:
             self.store.save_vocabulary(self.dictionary_entry["query"], self.result.get("transcript", "") if self.result else "")
-            self.status.setText(f"已收藏 {self.dictionary_entry['query']}；在「更多 → 生词本」复习。")
+            self.status.setText(tr('已收藏 {0}；在「更多 → 生词本」复习。', self.dictionary_entry['query']))
 
     def render_inspection(self):
         from .stress_marks import stress_html
@@ -989,12 +1057,12 @@ class MainWindow(SessionWindow):
         if index is not None and self.result:
             from .stress_marks import word_stress
             ref=word_stress(self.result,index)
-            self.stress_hint.setToolTip("词典重音：" + ref["summary"])
+            self.stress_hint.setToolTip(tr('词典重音：') + ref["summary"])
         else:
             if self.selected_words and self.result:
                 first,last=self.selected_words
-                self.stress_hint.setText(f"已选 {last-first+1} 词 · 单击一个词可查看主／次重音")
-            self.stress_hint.setToolTip("★ 主重音、◇ 次重音、· 非重读；有多个读法时全部列出。")
+                self.stress_hint.setText(tr('已选 {0} 词 · 单击一个词可查看主／次重音', last - first + 1))
+            self.stress_hint.setToolTip(tr('★ 主重音、◇ 次重音、· 非重读；有多个读法时全部列出。'))
         meaningful = bool(index is not None and self.result and not self.inspection_boundary and (
             any(p["word_index"]==index for p in self.result.get("coaching",{}).get("function_words",[]))
             or any(p["word_index"]==index and any("-" in q for q in p.get("patterns",[]))
@@ -1007,7 +1075,7 @@ class MainWindow(SessionWindow):
             from .feedback import issue_cue
             cue=issue_cue(self.inspection_issue,self.result)
             self.issue_summary.setText(cue["tooltip"].replace("\n"," · "))
-            self.issue_summary.setToolTip("打开「选区依据与练法」查看测量细节。")
+            self.issue_summary.setToolTip(tr('打开「选区依据与练法」查看测量细节。'))
         else:
             self.render_findings()
         self.refresh_comparison_graphs()
@@ -1019,7 +1087,7 @@ class MainWindow(SessionWindow):
         from .coaching_view import inspection_html
         index = self.selected_word if self.selected_words[0] == self.selected_words[1] else (
             self.inspection_issue.get("word_index") if self.inspection_issue else None)
-        self.browser_dialog("选区依据与练法", inspection_html(self.result,self.active_assignment,index,
+        self.browser_dialog(tr('选区依据与练法'), inspection_html(self.result,self.active_assignment,index,
             self.inspection_issue,self.inspection_boundary,detailed=True))
 
     def set_intentional_focus(self, enabled):
@@ -1044,7 +1112,7 @@ class MainWindow(SessionWindow):
 
     def start_practice(self):
         if self.is_busy() or not self.result or not self.active_assignment:
-            self.status.setText("先选一个有可靠时间的词或短语，再录同一短语。")
+            self.status.setText(tr('先选一个有可靠时间的词或短语，再录同一短语。'))
             return
         self.run_practice(self.active_assignment)
 
@@ -1061,12 +1129,12 @@ class MainWindow(SessionWindow):
 
     def show_practice(self):
         if not self.result or not self.result.get("practice"):
-            self.status.setText("选择一个词并点击「录这一段」，分析后可查看前后对比。")
+            self.status.setText(tr('选择一个词并点击「录这一段」，分析后可查看前后对比。'))
             return
         from .coaching_view import practice_html
         self.stop_segment()
         self.player.pause()
-        self.browser_dialog("复录结果", practice_html(self.result))
+        self.browser_dialog(tr('复录结果'), practice_html(self.result))
 
     def refresh_light_heavy(self):
         if self.result and not self.is_busy():
@@ -1076,17 +1144,17 @@ class MainWindow(SessionWindow):
         if self.result:
             from .learning import eligible_issues
             count=len(eligible_issues(self.result))
-            self.issue_summary.setText(f"{count} 处待回听 · 红=长停/断组 · 橙=弱读 · 紫=词重音 · ↔示范差异")
+            self.issue_summary.setText(tr('{0} 处待回听 · 红=长停/断组 · 橙=弱读 · 紫=词重音 · ↔示范差异', count))
             notes=[]
             if self.result.get("text_comparison",{}).get("matched") is False:
-                notes.append("辅助文本与转写不匹配；先核对文字")
+                notes.append(tr('辅助文本与转写不匹配；先核对文字'))
             if self.result.get("quality",{}).get("clipping_ratio",0)>.001:
-                notes.append("录音存在削波，请降低输入增益重录")
-            self.issue_summary.setToolTip("；".join(notes) or "点彩色标签定位，双击单词回听。")
+                notes.append(tr('录音存在削波，请降低输入增益重录'))
+            self.issue_summary.setToolTip("；".join(notes) or tr('点彩色标签定位，双击单词回听。'))
             if notes:
                 self.issue_summary.setText("⚠ "+"；".join(notes))
         else:
-            self.issue_summary.setText("红=长停/断组 · 橙=弱读 · 紫=词重音")
+            self.issue_summary.setText(tr('红=长停/断组 · 橙=弱读 · 紫=词重音'))
 
     def position_changed(self, position):
         if self._loading_result or self.segment_active:
@@ -1102,9 +1170,9 @@ class MainWindow(SessionWindow):
         if self.plot_context.get("mode")=="reference" and not self.segment_active and self.result:
             ref=self.result.get("speech_reference",{})
             bounds=self.display_word_bounds(self.selected_word) if self.selected_word is not None else None
-            self.clock.setText(f"示范 {(bounds[0] if bounds else 0):05.2f} / {ref.get('audio',{}).get('duration',0):05.2f}s")
+            self.clock.setText(tr('示范 {0} / {1}s', f'{(bounds[0] if bounds else 0):05.2f}', f'{ref.get('audio', {}).get('duration', 0):05.2f}'))
         else:
-            self.clock.setText(f"原音 {seconds:05.2f} / {total:05.2f}s")
+            self.clock.setText(tr('原音 {0} / {1}s', f'{seconds:05.2f}', f'{total:05.2f}'))
         index = self.word_at(seconds)
         if index != self.active_word:
             self.active_word = index
@@ -1129,8 +1197,8 @@ class MainWindow(SessionWindow):
         amplitude_hi = nearest(tracks.get("waveform", []), "hi")
         amplitude_lo = nearest(tracks.get("waveform", []), "lo")
         amplitude = max(abs(amplitude_lo), abs(amplitude_hi)) if amplitude_hi is not None and amplitude_lo is not None else None
-        self.clock.setToolTip(text + (f" · {db:.1f} dBFS" if db is not None else " · 能量 —")
-                             + (f" · 幅度 {amplitude:.2f}" if amplitude is not None else ""))
+        self.clock.setToolTip(text + (f" · {db:.1f} dBFS" if db is not None else tr(' · 能量 —'))
+                             + (tr(' · 幅度 {0}', f'{amplitude:.2f}') if amplitude is not None else ""))
 
     def word_at(self, seconds):
         if self.result:
@@ -1157,10 +1225,10 @@ class MainWindow(SessionWindow):
             if user_index is not None:
                 self.select_word(user_index)
             else:
-                self.status.setText("这个示范位置没有可靠对应词，可试听示范核查。")
+                self.status.setText(tr('这个示范位置没有可靠对应词，可试听示范核查。'))
             return
         if point.x()>self.result["audio"]["duration"]:
-            self.status.setText("此位置已超出你的录音，仅示范仍有声音。")
+            self.status.setText(tr('此位置已超出你的录音，仅示范仍有声音。'))
             return
         seconds = max(0, min(point.x(), self.result["audio"]["duration"]))
         index = self.word_at(seconds)
@@ -1175,8 +1243,7 @@ class MainWindow(SessionWindow):
             if spec.get("db"):
                 t = min(range(len(spec["times"])), key=lambda i: abs(spec["times"][i] - seconds))
                 f = min(range(len(spec["frequencies"])), key=lambda i: abs(spec["frequencies"][i] - point.y()))
-                self.status.setText(f"频谱取点：{seconds:.2f} 秒 · {spec['frequencies'][f]:.0f} Hz · "
-                                    f"{spec['db'][t][f]:.1f} dB（相对本段谱峰值）；这不是基频或发音分数。")
+                self.status.setText(tr('频谱取点：{0} 秒 · {1} Hz · {2} dB（相对本段谱峰值）；这不是基频或发音分数。', f'{seconds:.2f}', f'{spec['frequencies'][f]:.0f}', f'{spec['db'][t][f]:.1f}'))
 
     def wave_clicked(self, event):
         self.graph_clicked(self.wave, event)
@@ -1190,7 +1257,7 @@ class MainWindow(SessionWindow):
                     self.render_result(record)
                     self.refresh_history()
                 else:
-                    self.status.setText("这条记录已不存在。")
+                    self.status.setText(tr('这条记录已不存在。'))
         elif raw.startswith(("review:", "inspect:", "drill:")):
             if not self.result or self.is_busy():
                 return
@@ -1219,9 +1286,9 @@ class MainWindow(SessionWindow):
             notes = self.reference_comparison.get("annotations", {}).get(str(index), [])
             if notes:
                 self.inspection_issue = {"category": notes[0]["type"], "word_index": index,
-                                         "title": "与示范的声音差异", "detail": notes[0]["label"],
-                                         "exercise": "先 A/B 回听，再判断是否为强调、句末延长或自然换气。",
-                                         "confidence": "工程筛选线索，非发音判错"}
+                                         "title": tr('与示范的声音差异'), "detail": notes[0]["label"],
+                                         "exercise": tr('先 A/B 回听，再判断是否为强调、句末延长或自然换气。'),
+                                         "confidence": tr('工程筛选线索，非发音判错')}
                 reference_issue = self.inspection_issue
                 bounds = self.word_bounds(index)
                 if bounds:
@@ -1276,27 +1343,27 @@ class MainWindow(SessionWindow):
         p = self.result["practice"]
         parent = self.store.get(p["parent_id"])
         if parent is None:
-            self.status.setText("原练习记录已删除，只能回听当前复录。")
+            self.status.setText(tr('原练习记录已删除，只能回听当前复录。'))
             return
         assignment = p["assignment"]
         first, last = assignment["first"], assignment["last"]
         rows = parent.get("word_timing", [])
         if last >= len(rows) or rows[first]["start"] is None or rows[last]["end"] is None:
-            self.status.setText("原练习片段没有可靠时间范围，无法自动截取 A/B。")
+            self.status.setText(tr('原练习片段没有可靠时间范围，无法自动截取 A/B。'))
             return
         from .clips import extract_clip
         from .coaching_view import practice_html
         try:
             original, _, _ = extract_clip(parent["audio"]["playback_path"], rows[first]["start"], rows[last]["end"])
         except (OSError, ValueError) as error:
-            self.status.setText(f"原录音不可用：{error}")
+            self.status.setText(tr('原录音不可用：{0}', error))
             return
         dialog = QDialog(self)
-        dialog.setWindowTitle("原录音 / 复录 · 同一短语回听")
+        dialog.setWindowTitle(tr('原录音 / 复录 · 同一短语回听'))
         dialog.resize(650, 480)
         layout = QVBoxLayout(dialog)
         panel = PagedText()
-        panel.setHtml(practice_html(self.result).replace('<a href="practice-audio:compare">原录音 / 复录 A-B 回听</a>', ""))
+        panel.setHtml(practice_html(self.result).replace(tr('<a href="practice-audio:compare">原录音 / 复录 A-B 回听</a>'), ""))
         layout.addWidget(panel, 1)
         player = QMediaPlayer(dialog)
         audio = QAudioOutput(dialog)
@@ -1307,11 +1374,11 @@ class MainWindow(SessionWindow):
             player.setSource(QUrl.fromLocalFile(str(path)))
             player.play()
         row = QHBoxLayout()
-        row.addWidget(button("A · 原录音", lambda: play(original)))
-        row.addWidget(button("B · 本次复录", lambda: play(self.result["audio"]["playback_path"])))
-        row.addWidget(button("停止", player.stop))
+        row.addWidget(button(tr('A · 原录音'), lambda: play(original)))
+        row.addWidget(button(tr('B · 本次复录'), lambda: play(self.result["audio"]["playback_path"])))
+        row.addWidget(button(tr('停止'), player.stop))
         layout.addLayout(row)
-        layout.addWidget(button("关闭", dialog.accept))
+        layout.addWidget(button(tr('关闭'), dialog.accept))
         dialog.exec()
         player.stop()
 
@@ -1325,7 +1392,7 @@ class MainWindow(SessionWindow):
             try:
                 self.play_clip(*listening_bounds(self.result,index,index,self.tail_protection.isChecked()))
             except ValueError as error:
-                self.status.setText(str(error))
+                self.status.setText(message(str(error)))
 
     def replay_context(self):
         if self.selected_words:
@@ -1343,10 +1410,10 @@ class MainWindow(SessionWindow):
         if a and b:
             for selection in self.selections:
                 selection.setRegion((a[0], b[1]))
-            owner="示范原始" if self.plot_context.get("mode")=="reference" else "原音"
-            self.status.setText(f"已选 {last - first + 1} 个词 · {owner} {a[0]:.3f}–{b[1]:.3f}s；A / B 分别回听。")
+            owner=tr('示范原始') if self.plot_context.get("mode")=="reference" else tr('原音')
+            self.status.setText(tr('已选 {0} 个词 · {1} {2}–{3}s；A / B 分别回听。', last - first + 1, owner, f'{a[0]:.3f}', f'{b[1]:.3f}'))
         else:
-            self.status.setText("选区端点没有可靠时间戳，请先重新对齐或选择有时间的词。")
+            self.status.setText(tr('选区端点没有可靠时间戳，请先重新对齐或选择有时间的词。'))
         self.transcript.set_highlight(self.active_word, self.selected_word, follow=False)
         self.word_track.focus=first
         self.word_track.update()
@@ -1364,7 +1431,7 @@ class MainWindow(SessionWindow):
 
     def play_selected(self):
         if self.selected_words is None:
-            self.status.setText("先拖选正文，或点击一个词。双击单词可直接回听。")
+            self.status.setText(tr('先拖选正文，或点击一个词。双击单词可直接回听。'))
             return
         first, last = self.selected_words
         a, b = self.word_bounds(first), self.word_bounds(last)
@@ -1373,9 +1440,9 @@ class MainWindow(SessionWindow):
             try:
                 self.play_clip(*listening_bounds(self.result,first,last,self.tail_protection.isChecked()))
             except ValueError as error:
-                self.status.setText(str(error))
+                self.status.setText(message(str(error)))
         else:
-            self.status.setText("所选文字没有可靠时间戳，无法准确切取。")
+            self.status.setText(tr('所选文字没有可靠时间戳，无法准确切取。'))
 
     def stop_segment(self):
         if self.segment_player is not None:
@@ -1395,7 +1462,7 @@ class MainWindow(SessionWindow):
         try:
             path, start, end = extract_clip(self.result["audio"]["playback_path"], start, end)
         except (OSError, ValueError, EOFError) as error:
-            self.status.setText(f"无法截取选区：{error}")
+            self.status.setText(tr('无法截取选区：{0}', error))
             return
         self.segment_offset, self.segment_end = start, end
         self.clip = (start, end)
@@ -1404,7 +1471,7 @@ class MainWindow(SessionWindow):
         self.segment_player.setPlaybackRate(self.rate.currentData())
         self.segment_player.play()
         self.display_position(round(start * 1000))
-        self.status.setText(f"播放原音片段 {start:.3f}–{end:.3f}s · 试听边缘不修改测量词界。")
+        self.status.setText(tr('播放原音片段 {0}–{1}s · 试听边缘不修改测量词界。', f'{start:.3f}', f'{end:.3f}'))
 
     def segment_position(self, position):
         if self.segment_active:
@@ -1414,7 +1481,7 @@ class MainWindow(SessionWindow):
             time=self.reference_display_time(seconds)
             if self.result:
                 total=self.result.get("speech_reference",{}).get("audio",{}).get("duration",0)
-                self.clock.setText(f"示范 {seconds:05.2f} / {total:05.2f}s")
+                self.clock.setText(tr('示范 {0} / {1}s', f'{seconds:05.2f}', f'{total:05.2f}'))
             for cursor in self.reference_cursors:
                 cursor.setVisible(time is not None)
                 if time is not None:cursor.setPos(time)
@@ -1464,26 +1531,26 @@ class MainWindow(SessionWindow):
 
     def adjust_selection(self):
         if not self.result or self.selected_words is None:
-            self.status.setText("先选择正文中的词或词组。")
+            self.status.setText(tr('先选择正文中的词或词组。'))
             return
         a, b = (self.word_bounds(i) for i in self.selected_words)
         if not a or not b:
             return
         dialog = QDialog(self)
-        dialog.setWindowTitle("微调回听选区")
+        dialog.setWindowTitle(tr('微调回听选区'))
         layout = QVBoxLayout(dialog)
-        layout.addWidget(label("先按原音微调起止。只影响本次回听，不改写模型时间或训练结论。", "muted"))
+        layout.addWidget(label(tr('先按原音微调起止。只影响本次回听，不改写模型时间或训练结论。'), "muted"))
         start, end = QDoubleSpinBox(), QDoubleSpinBox()
         for box in (start, end):
             box.setRange(0, self.result["audio"]["duration"])
             box.setDecimals(3)
             box.setSingleStep(.02)
-            box.setSuffix(" 秒")
+            box.setSuffix(tr(' 秒'))
         start.setValue(a[0])
         end.setValue(b[1])
-        layout.addWidget(label("开始"))
+        layout.addWidget(label(tr('开始')))
         layout.addWidget(start)
-        layout.addWidget(label("结束"))
+        layout.addWidget(label(tr('结束')))
         layout.addWidget(end)
         def preview():
             if end.value() <= start.value():
@@ -1491,8 +1558,8 @@ class MainWindow(SessionWindow):
             for selection in self.selections:
                 selection.setRegion((start.value(), end.value()))
             self.play_clip(start.value(), end.value())
-        layout.addWidget(button("试听选区", preview, True))
-        layout.addWidget(button("关闭", dialog.accept))
+        layout.addWidget(button(tr('试听选区'), preview, True))
+        layout.addWidget(button(tr('关闭'), dialog.accept))
         dialog.exec()
 
     def show_boundary(self, boundary_id):
@@ -1507,10 +1574,10 @@ class MainWindow(SessionWindow):
             self.select_word_range(b["after_word"], b["before_word"])
             self.inspection_boundary = b
             if self.active_assignment:
-                self.active_assignment.update(goal="确认停顿是否符合语义与换气需要",
-                    steps=["回听停顿两侧，判断是否需要换气或表达语义边界。",
-                           "如果停在紧密词组内部，先慢读连成一个意群；合理的句间停顿可保留。",
-                           "复录同一短语做 A/B 回听，不为减少停顿而吞掉词尾。"])
+                self.active_assignment.update(goal=tr('确认停顿是否符合语义与换气需要'),
+                    steps=[tr('回听停顿两侧，判断是否需要换气或表达语义边界。'),
+                           tr('如果停在紧密词组内部，先慢读连成一个意群；合理的句间停顿可保留。'),
+                           tr('复录同一短语做 A/B 回听，不为减少停顿而吞掉词尾。')])
             self.render_inspection()
     
     def closeEvent(self, event):
@@ -1528,9 +1595,9 @@ class MainWindow(SessionWindow):
 
     def import_speech_reference(self):
         if self.is_busy() or not self.result or not self.result.get("words"):
-            self.status.setText("先分析你的录音，再添加同文本示范。")
+            self.status.setText(tr('先分析你的录音，再添加同文本示范。'))
             return
-        path, _ = QFileDialog.getOpenFileName(self, "选择同文本示范（来源由你确认，不自动认定标准）", "", "音频 (*.wav *.mp3)")
+        path, _ = QFileDialog.getOpenFileName(self, tr('选择同文本示范（来源由你确认，不自动认定标准）'), "", tr('音频 (*.wav *.mp3)'))
         if path:
             self.stop_segment()
             self.player.pause()
@@ -1539,27 +1606,27 @@ class MainWindow(SessionWindow):
 
     def generate_speech_reference(self):
         if self.is_busy() or not self.result or not self.result.get("words"):
-            self.status.setText("请先分析录音并核对转写。")
+            self.status.setText(tr('请先分析录音并核对转写。'))
             return
         dialog = QDialog(self)
-        dialog.setWindowTitle("生成合成示范")
+        dialog.setWindowTitle(tr('生成合成示范'))
         dialog.resize(680, 400)
         layout = QVBoxLayout(dialog)
         from .neural_voice import VOICES, ready
-        layout.addWidget(label("离线神经示范使用整句语境与标点生成；请先核对转写。合成语音仍需听评，不是唯一标准。"))
+        layout.addWidget(label(tr('离线神经示范使用整句语境与标点生成；请先核对转写。合成语音仍需听评，不是唯一标准。')))
         voice_selector=QComboBox()
         for key,(name,_) in VOICES.items():
-            voice_selector.addItem(name,key)
+            voice_selector.addItem(message(name),key)
         layout.addWidget(voice_selector)
         voice_ready = ready()
         if not voice_ready:
-            layout.addWidget(label("首次生成需准备约 354 MB 本地模型；准备完成后再生成。", "muted"))
-            layout.addWidget(button("准备模型…", lambda: dialog.done(2)))
+            layout.addWidget(label(tr('首次生成需准备约 354 MB 本地模型；准备完成后再生成。'), "muted"))
+            layout.addWidget(button(tr('准备模型…'), lambda: dialog.done(2)))
         text = PagedText()
         text.setHtml("<p>" + esc(self.result["transcript"]) + "</p>")
         layout.addWidget(text, 1)
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        buttons.button(QDialogButtonBox.Ok).setText("生成并对齐")
+        buttons.button(QDialogButtonBox.Ok).setText(tr('生成并对齐'))
         buttons.button(QDialogButtonBox.Ok).setEnabled(voice_ready)
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
@@ -1571,7 +1638,7 @@ class MainWindow(SessionWindow):
         if outcome == QDialog.Accepted:
             selection=voice_selector.currentData()
             if not ready():
-                self.status.setText("请先准备神经语音模型。")
+                self.status.setText(tr('请先准备神经语音模型。'))
                 return
             self.stop_segment()
             self.player.pause()
@@ -1592,7 +1659,7 @@ class MainWindow(SessionWindow):
             self.render_result(self.result)
             if selection:
                 self.select_word_range(*selection)
-            self.status.setText("示范关联已移除，原录音保持不变。")
+            self.status.setText(tr('示范关联已移除，原录音保持不变。'))
 
     def play_reference_selection(self, whole=False):
         reference = self.result.get("speech_reference") if self.result else None
@@ -1604,7 +1671,7 @@ class MainWindow(SessionWindow):
         bounds = (0, reference["audio"]["duration"]) if whole else (
             mapped_range(self.result, reference, self.reference_comparison, *self.selected_words) if self.selected_words else None)
         if not bounds:
-            self.status.setText("选区没有完整可靠的同文本对齐，无法精确回听示范。")
+            self.status.setText(tr('选区没有完整可靠的同文本对齐，无法精确回听示范。'))
             return
         if not whole and self.tail_protection.isChecked():
             from .clips import listening_bounds
@@ -1614,7 +1681,7 @@ class MainWindow(SessionWindow):
         try:
             path, start, end = extract_clip(reference["audio"]["playback_path"], *bounds)
         except (OSError, ValueError) as error:
-            self.status.setText("示范音频不可用：" + str(error))
+            self.status.setText(tr('示范音频不可用：') + str(error))
             return
         self.player.pause()
         self.stop_segment()
@@ -1624,7 +1691,7 @@ class MainWindow(SessionWindow):
         self.reference_segment_start=start
         self.reference_playing = True
         self.segment_player.play()
-        self.status.setText(f"正在试听示范 {start:.2f}–{end:.2f}s；正文保持你的录音位置。")
+        self.status.setText(tr('正在试听示范 {0}–{1}s；正文保持你的录音位置。', f'{start:.2f}', f'{end:.2f}'))
 
     def enhance_record(self):
         if self.result and not self.is_busy():
@@ -1637,8 +1704,8 @@ class MainWindow(SessionWindow):
             self.start_job({"action": "enhance", "id": self.result["id"], "cpu": self.cpu.isChecked(), "realign": True})
 
     def edit_reference(self):
-        self.edit_text_dialog("下一次录音的辅助文本（可选）", self.reference,
-                              "填写这段录音对应的英文，辅助核对识别与分组；不是回答内容评审。留空也可分析音频。")
+        self.edit_text_dialog(tr('下一次录音的辅助文本（可选）'), self.reference,
+                              tr('填写这段录音对应的英文，辅助核对识别与分组；不是回答内容评审。留空也可分析音频。'))
         self.update_reference_input()
 
     def edit_current_reference(self):
@@ -1647,15 +1714,15 @@ class MainWindow(SessionWindow):
         editor = QPlainTextEdit(self)
         editor.hide()
         editor.setPlainText(self.result.get("reference", ""))
-        if self.edit_text_dialog("修正当前录音的辅助文本", editor,
-                                 "保存后重算文字相关指标；保留原始识别，撤回旧音素与复录比较证据。"):
+        if self.edit_text_dialog(tr('修正当前录音的辅助文本'), editor,
+                                 tr('保存后重算文字相关指标；保留原始识别，撤回旧音素与复录比较证据。')):
             self.start_job({"action": "revise", "id": self.result["id"],
                             "transcript": self.result["transcript"], "reference": editor.toPlainText()})
         editor.deleteLater()
 
     def edit_transcript(self):
         if self.result and not self.is_busy():
-            if self.edit_text_dialog("修正转写", self.edit_text, "保留原始识别；改动词不虚构时间戳，旧音素证据撤回。"):
+            if self.edit_text_dialog(tr('修正转写'), self.edit_text, tr('保留原始识别；改动词不虚构时间戳，旧音素证据撤回。')):
                 self.save_revision()
 
     def edit_text_dialog(self, title, target, note):
@@ -1683,11 +1750,11 @@ class MainWindow(SessionWindow):
             current[0] = max(0, min(len(pages) - 1, destination))
             editor.setPlainText(pages[current[0]])
             counter.setText(f"{current[0] + 1} / {len(pages)}")
-        row.addWidget(button("上一页", lambda: turn(-1)))
+        row.addWidget(button(tr('上一页'), lambda: turn(-1)))
         row.addWidget(counter, 1)
-        row.addWidget(button("下一页 / 新页", lambda: turn(1)))
+        row.addWidget(button(tr('下一页 / 新页'), lambda: turn(1)))
         layout.addLayout(row)
-        warning = label("长文分为可编辑页，保存时完整连接。", "muted")
+        warning = label(tr('长文分为可编辑页，保存时完整连接。'), "muted")
         layout.addWidget(warning)
         def split_overflow():
             content = editor.toPlainText()
@@ -1698,7 +1765,7 @@ class MainWindow(SessionWindow):
                 with QSignalBlocker(editor):
                     editor.setPlainText(split[0])
                 counter.setText(f"{current[0] + 1} / {len(pages)}")
-                warning.setText("较长内容已移至下一页，可继续翻页编辑。")
+                warning.setText(tr('较长内容已移至下一页，可继续翻页编辑。'))
         editor.textChanged.connect(split_overflow)
         buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
         buttons.accepted.connect(dialog.accept)
@@ -1723,50 +1790,50 @@ class MainWindow(SessionWindow):
         browser.anchorClicked.connect(follow)
         layout.addWidget(browser)
         browser.setHtml(html)
-        layout.addWidget(button("关闭", dialog.accept))
+        layout.addWidget(button(tr('关闭'), dialog.accept))
         dialog.exec()
 
     def show_report(self):
         if self.result:
-            self.browser_dialog("完整诊断 · 分页阅读", report_html(self.result, interactive=True))
+            self.browser_dialog(tr('完整诊断 · 分页阅读'), report_html(self.result, interactive=True))
 
     def compare_history(self):
         if not self.result:
             return
         peers = self.store.peers(self.result)
         if not peers:
-            self.status.setText("需要至少两次填写相同原文的练习；原文可在分析前填写。")
+            self.status.setText(tr('需要至少两次填写相同原文的练习；原文可在分析前填写。'))
             return
         from .prosody import compare_word_timing
         previous = peers[0]
-        html = f"<h2>与上次同原文练习比较</h2><p>上次：{esc(previous['created'])}</p>"
-        html += "<p>更短不自动代表更好。保持清晰、重音与自然连读后再解释时长变化；边界误差也可能导致差异。</p>"
+        html = tr('<h2>与上次同原文练习比较</h2><p>上次：{0}</p>', esc(previous['created']))
+        html += tr('<p>更短不自动代表更好。保持清晰、重音与自然连读后再解释时长变化；边界误差也可能导致差异。</p>')
         rows = compare_word_timing(self.result, previous)
         if not rows:
-            html += "<p>记录缺少逐词节奏数据；先为两条记录完成「补充节奏分析」。</p>"
+            html += tr('<p>记录缺少逐词节奏数据；先为两条记录完成「补充节奏分析」。</p>')
         else:
-            html += "<table><tr><th>词</th><th>本次 ms</th><th>上次 ms</th><th>变化 ms</th><th>质量</th></tr>"
+            html += tr('<table><tr><th>词</th><th>本次 ms</th><th>上次 ms</th><th>变化 ms</th><th>质量</th></tr>')
             for row in rows:
                 html += f'<tr><td><a href="word:{row["index"]}">{esc(row["word"])}</a></td>' + "".join(
                     f"<td>{esc(row[k])}</td>" for k in ("current_ms", "previous_ms", "change_ms", "quality")) + "</tr>"
             html += "</table>"
-        self.browser_dialog("逐词练习对比", html)
+        self.browser_dialog(tr('逐词练习对比'), html)
 
     def show_vocabulary(self):
         words = self.store.vocabulary()
-        html = "<h2>生词本</h2><p>点击词条可查词；例句为收藏时的录音上下文。</p>"
+        html = tr('<h2>生词本</h2><p>点击词条可查词；例句为收藏时的录音上下文。</p>')
         for word, context, created in words:
             html += f'<h3><a href="dict:{esc(word)}">{esc(word)}</a></h3><p>{esc(context)}</p><small>{esc(created)}</small>'
-        self.browser_dialog("生词本", html + ("<p>选词后点击「收藏词」开始积累。</p>" if not words else ""))
+        self.browser_dialog(tr('生词本'), html + (tr('<p>选词后点击「收藏词」开始积累。</p>') if not words else ""))
 
     def show_methods(self):
-        from .methods import METHODS_HTML
-        self.browser_dialog("分析方法与适用边界", METHODS_HTML)
+        from .methods import methods_html
+        self.browser_dialog(tr('分析方法与适用边界'), methods_html())
 
     def delete_history(self):
         if not self.result or self.is_busy():
             return
-        if QMessageBox.question(self, "删除练习", "删除当前记录和程序音频副本？原始文件保留。") != QMessageBox.Yes:
+        if QMessageBox.question(self, tr('删除练习'), tr('删除当前记录和程序音频副本？原始文件保留。')) != QMessageBox.Yes:
             return
         self.stop_segment()
         self.player.stop()
@@ -1785,10 +1852,10 @@ class MainWindow(SessionWindow):
             self.transcript.set_words([],{}, {})
             self.active_assignment = None
             self.inspection_issue = self.inspection_boundary = None
-            self.dictionary_view.setHtml("<p>输入英文即可查询。</p>")
+            self.dictionary_view.setHtml(tr('<p>输入英文即可查询。</p>'))
             self.dictionary_entry = None
             self.save_word_button.setEnabled(False)
-            self.record_name.setText("录音证据")
+            self.record_name.setText(tr('录音证据'))
             self.selected_words = None
             self.plot_context={}
             self._plot_key=None
@@ -1797,10 +1864,12 @@ class MainWindow(SessionWindow):
             self.render_inspection()
             self.word_track.set_data([],{})
             self.update_controls()
-        self.status.setText("记录已删除，原始文件保留。")
+        self.status.setText(tr('记录已删除，原始文件保留。'))
 
 
-def run():
+def run(language_override=None):
+    from .i18n import load_language
+    load_language(language_override)
     app = QApplication(sys.argv)
     app.setApplicationName("PTECoach")
     app.setStyle("Fusion")

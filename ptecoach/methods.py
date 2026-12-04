@@ -1,160 +1,68 @@
-"""Human-readable methods and primary-source provenance, also used in exports."""
-METHODS_HTML = """
-<h2>完整对比与直观问题标注 · v0.12</h2>
-<p>只有一份正文、一组主图和一套回听/复录控制。波形、F0 与能量直接叠加青色原音和紫色示范；
-两张频谱在主图上下分轨，避免热图透明叠加把颜色混成无法解释的能量。单音模式保留原始单位。</p>
-<p>自己的语音、示范语音、对比三种模式由用户独立切换。点击正文只选词/定位，必要时保留当前宽度平移，不改缩放、不切模式。
-对比以对应词起止为锚点，对示范图形横坐标做分段线性映射。词界不稳但仍有有效时间的声音保留显示，淡紫带表示近似映射；
-仅对同文本、最多三个缺界词的短区间作有界显示插值。文本不匹配或缺界过长仍留空，绝不填造声音/F0数据。
-这是显示时间对齐，不修改音频、真实词时长或诊断，不能用映射后的宽度判断谁更快。真实时间在各自语音模式查看。
-横轴是用户录音秒数，示范拥有独立紫色播放光标。
-频谱中点击示范词通过词序映射定位原音；不能把示范秒数当成原音秒数。
-显示可用和诊断可靠性分别判断：近似区间不升级为可靠词对，不参与时长/发音问题判定。</p>
-<p>对比波形按各自整段峰值归一，只看形态；F0 以各自中位数为 0 半音（st），能量减去各自语音帧中位值。
-无声/不可用 F0 保留缺口。频谱沿用各自整段相对谱峰值，共同频率范围和色阶，不可据亮度比较绝对音量。</p>
-<p>词重音直接在单词内部标色加粗：深色主重音、浅色次重音。基于本地 CMUdict 音素和词重音，用明确音素—字母对应表作完整动态规划匹配，
-只接受唯一最优路径及全部读法相同的标记范围。没有任意吞字母/吞音素回退，无法映射时不标色。短元音后共享辅音采用教学显示约定，
-字母片段仍是推断而非人工音节标注，覆盖率和有效性尚未大规模标注验证。悬停和选词保留音节序号/变体说明。
-词典未收录时留空；词典参考不意味着实际已经读对，实际核心元音测量仍在选区依据中。
-来源为本地 CMUdict 的元音重音数字，与波形测量完全分开。</p>
-<h2>同文本声音对比 · v0.8</h2>
-<p>示范来自用户导入或明确生成的 Kokoro-82M v1.0 离线神经声音，默认美式 Heart，可选 Bella / 英式 Emma。
-kokoro-onnx 0.6.1 使用本地 ONNX Runtime 和 eSpeak 前端，整句处理标点；不逐词拼接。
-模型文件首次显式下载并校验固定 SHA-256，推理不联网。旧 System.Speech 作为显式兼容选项，不静默回退。
-合成文本来自当前转写，需要先核对；自然度和口音适宜性尚需真人听评，不等于教师验证的标准发音。</p>
-<p>原始测量词界保持不变。“尾音保护”仅为试听增加前 25ms、后最多 90ms 的语境，并避免包含完整下一词。
-模型 CTC 峰与实际辅音结束并不总重合；弱词尾和连读不存在唯一可精确分离的边界。可能带入邻词过渡，
-可关闭保护或手动微调。该策略不是新的人工词界标注，也不宣称已经解决所有切词误差。</p>
-<p>对比按规范化词序匹配，覆盖不足 90% 不生成逐词差异。片段 A/B 要求选区内所有词连续对应且双方词界可靠。
-实际核心元音测量仍在详细依据/报告中，不把低置信区间当作轻重错误。</p>
-<p>详细依据保留词时长毫秒值。局部偏长筛选以至少 8 个可靠非边界词时长比的中位数折算整体语速：
-用户局部时长 / 折算后的示范时长 ≥1.6，且多出至少 80 ms 才标注；文本编辑附近与边界词排除。
-两份录音同一边界都测到可靠低能量停顿且相差至少 0.20 秒时，可标记停顿差异。未测到不等于零停顿。
-这些是工程回听筛选值，未经独立教师标注有效性验证，不是错误阈值或扣分规则。</p>
-<p>对比图相对各自整段中位 F0 转换为半音，能量相对各自语音帧中位值转换为 dB 差；
-图形使用对应词界的显示时间映射，各自语音模式保留原始秒数。缺失 F0 保留，不把不同人的绝对音域、麦克风增益或曲线形状直接判为问题。
-只有回听语境后才能解释强调、句末延长和自然换气。本文没有实现音素正确性或语调适当性分类器。</p>
-<p>技术来源：<a href="https://github.com/thewh1teagle/kokoro-onnx">kokoro-onnx</a>、
-<a href="https://huggingface.co/hexgrad/Kokoro-82M">Kokoro 模型卡</a>，固定版本和哈希见 neural_voice.py。
-教学依据仍见下方 British Council 的重音/连贯语流说明；不声称这些来源验证了本程序筛选阈值。</p>
-<h2>从声音到清楚、自然、连贯的英语语流</h2>
-<p>本工具通过录音观察发音、流利度、重音和强弱读。辅助文本仅帮助核对识别和意群，不评审回答内容。
-自然语流允许口音变体、语境强调和合理换气，不把单一音量、速度或音高曲线当成标准答案。</p>
-<p>问题直接以彩色符号标在正文；主图展示原音/示范的波形、频谱、音高及能量，
-选区工具保留测量依据、具体练法和复录；按需打开的词典提供音标、重音与释义参照。
-未经有效性验证的音素差异只在详细证据中展示，不升级成自动发音判错；语调恰当性也不能只由 F0 曲线判定。</p>
-<p>训练顺序：回听确认 → 选一个目标 → 放回意群练习 → 同短语复录 → A/B 回听 → 换句并延后检验。
-“习惯回顾”读取最近 100 条历史中的最多 20 条可分析主录音，不受旧题型标签影响；排除关联复录和已知同音频副本。
-统计的是出现候选的记录数，不是已确认错误或能力趋势。须确认录音来自同一人；录音长度与语境差异会影响候选出现频率。</p>
-<h2>针对“音节平均用力、虚词偏重”的训练</h2>
-<p>重音涉及相对时长、能量、音高与元音性质，并非单纯把一个音节喊大声。
-非重读音节通常更紧凑，但元音固有长短和语境也影响测量；不要求每个主重音核总是最长最响。</p>
-<p>教学依据：<a href="https://www.teachingenglish.org.uk/professional-development/teachers/knowing-subject/word-stress">British Council TeachingEnglish: Word stress</a>；
-<a href="https://www.teachingenglish.org.uk/professional-development/teachers/knowing-subject/articles/connected-speech">Connected speech</a>；
-<a href="https://www.teachingenglish.org.uk/professional-development/teachers/teaching-knowledge-database/t-w/weak-forms">Weak forms</a>。
-原始声学研究：Fry (1955), Duration and intensity as physical correlates of linguistic stress,
-JASA 27, 765–768, DOI 10.1121/1.1908022。本工具据此选择观察维度，并不声称论文验证了本程序规则。</p>
-<h3>我们测了什么</h3>
-<p>正文将问题区分为红色长停/断组、橙色弱读、紫色词重音，词上底色和波浪下划线帮助定位；
-短标签与悬停只给出问题和练习动作，完整依据在选区工具与报告中。</p>
-<p>词重音偏移线索要求唯一词典重音、可靠核心元音、非边界实词，且一个非重读核心在时长、能量和音高三个维度同时超过主重音核心：
-≥1.5 倍、≥3 dB、≥2 半音。缺少任一维度、次重音、边界、词界不稳、文本不匹配或有意强调都不据此提示。
-这是待回听的工程规则，未作独立人工标注校准，元音音质尚未分类，不能代替语言教师判断。</p>
-<p>本轮核对的原始研究摘要：
-Tseng, Su &amp; Visceglia (2013), <a href="https://www.isca-archive.org/slate_2013/tseng13_slate.html">Underdifferentiation of English lexical stress contrasts by L2 taiwan speakers</a>，
-分别比较 F0、时长与幅度反差；
-Wu (2020), <a href="https://www.isca-archive.org/speechprosody_2020/wu20b_speechprosody.html">Durational cues to stress and phrasing are preserved post-focally in English</a>，
-区分重音与音高重音，不把 F0 单独当作重音；
-Böttcher &amp; Zerbian (2020), <a href="https://www.isca-archive.org/speechprosody_2020/bottcher20_speechprosody.html">Stressed Pronouns in Spontaneous English</a>，
-提示强读也受对比和韵律分组影响。因此虚词不是一律弱读，保留有意强调入口。这些研究支持观察维度，不验证本软件阈值。</p>
-<p>词典重音来自 CMUdict；eSpeak 英美参照与之核对。多个重音/音节变体不一致时不自动挑选一个。
-单核心、词典音节数都为1的强弱读变体可保留时长/能量测量，不据此选择强读或弱读。
-这些变体的核心参考 stress=null（未选择重音变体），只用于虚词的语境突出程度比较，绝不生成词内重音偏移提示；
-核心置信、时长和词界检查仍保留。多音节歧义继续弃判。
-从本地音素模型得到 CTC 锚点后，使用去除 blank 通道的有序声学路径估计各音素区间。
-这避免把 20 ms 识别峰误当成音素持续时间，但仍是实验性分割，不是人工标注。</p>
-<p>只对核心元音估计区间算时长、RMS 能量及可用 F0。强弱对比显示主重音核与非重读核中位数的比值/差值；
-短到接近帧分辨率、低对齐置信和词界分歧时不生成提示。</p>
-<p>工程回听筛选：时长最大/最小 ≤1.35、能量跨度 ≤3 dB，且没有 ≥2 半音的主重音 F0 突出证据时，
-才提出反差核查；至少 60 ms 的核才进入此筛选。不是临床或考试标准，也不是经验证的重音分类器。</p>
-<h3>虚词轻带，不是所有介词都要弱读</h3>
-<p>先用句法辨别用法（例如 can 的助动词与名词不同），再与同意群至少两个内容词主重音核比较。
-仅在非边界、非明确强调且证据可用时筛选。虚词核时长 ≥1.1 倍且能量不低于局部参照 1 dB，
-仅提出“抢拍待核查”；强读在对比、焦点、句末短答中可以合理。</p>
-<p>用户可勾选“这里是有意强调”，撤回该词提示。弱读形式只是教学参照，不根据时长/音量断言实际元音就是 ə。
-音质、元音缩减是否正确仍需回听或教师复核。</p>
-<h3>练习与复录</h3>
-<p>一次选一个词：确认重音位置 → 保留主重音清楚、让非重读紧凑 → 放回短语复录。
-虚词练习先指出真正想强调的内容词，再把非强调虚词带入语流。不要通过吞词尾、删音节或喊响制造“好看”的数据。</p>
-<p>录音只有用户点开始才启用麦克风，60 秒封顶，也可导入复录。同短语、同词序和可比较声学证据成立才显示相对变化，
-不比较跨录音绝对音量，不宣称已经提高 PTE 分数。保留 A/B 回听，再用新句和延后练习检验迁移。</p>
-<h2>新增：意群、停顿与切词</h2>
-<p>“意群”不是按固定秒数把语音切块。语法结构、语义、焦点、说话目的和呼吸都会影响韵律分组。
-本工具区分声学测量和语法推测，不把任意停顿都叫作错误。</p>
-<h3>研究依据</h3>
-<p>Tavakoli (2011), Pausing patterns: differences between L2 learners and native speakers:
-研究指出句中停顿的位置对于理解 L2 流利度很重要。
-<a href="https://doi.org/10.1093/elt/ccq020">期刊 DOI</a>（书目元数据已核对，旧机构链接已失效）。</p>
-<p>de Jong &amp; Bosker (2013), Choosing a threshold for silent pauses to measure second language fluency:
-不同静音阈值会改变流利度测量，因此本工具公开筛选参数，不将其说成官方扣分线。
-<a href="https://www.isca-archive.org/diss_2013/jong13_diss.html">DiSS 2013 原始论文</a>。</p>
-<p>韵律边界通常结合停顿、边界前延长和音高变化观察。本文只把相关声学数值并排展示，
-不实现完整的 ToBI 人工标注，也不把音高跳变单独判成对错。</p>
-<h3>如何得到训练提示</h3>
-<p>句间/从句边界优先使用可逐词对应的用户原文标点；没有对应原文时，显示“转写/句法推测”。
-spaCy 本地句法分析查找限定词与名词、助动词与谓语、介词与宾语等短距离紧密关系；
-在这些关系内部出现足够长的实测低能量区间时，提出“断开候选”，要求回听语境。
-修辞强调、插入语、对比和呼吸可能使停顿合理。</p>
-<p>默认提取至少 180 ms 的低能量区间；紧密关系内部 250 ms、句中 800 ms、句间/从句边界 1200 ms
-是本工具回听筛选值，不是语言学共同正常值，不用于 PTE 估分。
-只有词界可用、文本未明显不匹配时才升级为训练提示。低能量与静音、VAD 非语音并非完全等价。</p>
-<p>停顿能量门限除原有相对语音门限外，还参考本录音能量第10百分位加6 dB估计底噪；
-仍要求与第70百分位语音至少12 dB反差，并保留至少180 ms时长。用于减少有底噪录音的漏检，不消除正常呼吸。</p>
-<h3>更可靠的选区</h3>
-<p>转写后用固定版本 Wav2Vec2 英文字符模型做 CTC 强制对齐，按实际卷积步长换算时间；
-原始 ASR 词界保留为历史证据。长段优先按句末或较大间隙拆分，邻段分析窗口不重复占用同一语音，避免切在连读处挤掉短词。
-整段对齐失败时回退，并协调邻词边界避免重叠。
-模型有约 20 ms 帧间隔，弱读、口音、噪声和错误文本仍可能造成偏差。</p>
-<p>方法参考：Bain et al. (2023), WhisperX: Time-Accurate Speech Transcription of Long-Form Audio.
-<a href="https://arxiv.org/abs/2303.00747">论文</a>。这是借鉴强制对齐方法，不是采用其原样实现。</p>
-<p>单词/词组回听按采样点生成本地临时 WAV，不再靠整段播放器跳转后暂停截断。
-拖选文字播放原录音；不是词典示范音。可用“微调选区”试听微调后的起止，不改写训练结论。</p>
-<h2>发音与流利度：分开测量，结合语境解释</h2>
-<p>公开评分要求关注可理解度、重音、节奏和意群组织。语言专家的判断不只是单词读得快不快，
-也包括声音能否被理解、停顿是否合适以及是否反复修正。本程序按这几个维度展示证据，不模拟官方计分器。</p>
-<h3>1. 速度、停顿、修正分开看</h3>
-<p>语速（词/分）包含句内停顿；发声语速排除 VAD 判定的非语音。重复、重新起句和填充词另列，
-不混成一个总分。L2 流利度研究区分 speed、breakdown 和 repair，并指出任务类型和测量决策会影响结果。</p>
-<p>依据：Tavakoli (2016), Fluency in monologic and dialogic task performance.
-<a href="https://doi.org/10.1515/iral-2016-9994">论文 DOI</a>。本工具主要用于朗读及独白，不能直接拿对话常模比较。</p>
-<h3>2. 逐词慢在哪里</h3>
-<p>先给出词总时长，再除以 CMUdict 的音节数。只有音节变体一致且词界可用时才给单一的每音节耗时。
-有新声学对齐时采用其统一时间轴；回退 ASR 时才使用旧音素边界一致性检查。
-低对齐置信、低识别置信或边界太短时，不生成自动慢词候选。</p>
-<p>当本段有至少 8 个可比较的非边界词，使用中位数和 MAD 建立自身基线。
-耗时超过 max(中位数 × 1.5, 中位数 + 2.5 × MAD) 且词长至少 250 ms 时，仅提示相对延长。
-这是工程筛选规则，不是专家统一正常值，也不是 PTE 扣分线。</p>
-<p>词尾/意群末尾和标点处的词从慢词候选中排除，避免自然句末延长造成误判。
-ASR 标点不当作原文事实。整段都慢时相对比较可能没有提示，因此也显示绝对时长，支持同原文同词比较。</p>
-<h3>3. 四条轨道如何看</h3>
-<p>波形表示采样幅度；频谱表示不同频率上的相对声能；音高是基频 F0，不等于频谱的所有亮纹；
-能量是 40 ms 窗口 RMS 换算的 dBFS，不是校准过的声压级。四者与文字、播放位置使用同一秒数。</p>
-<p>F0 使用 Praat 自相关，通过 Parselmouth 0.4.7（内置 Praat 6.1.38）运行，范围 60–500 Hz，
-步长 20 ms。清辅音、气声和低置信区间可以没有 F0；不跨越缺失区域画连续线。
-范围之外的人声、背景噪声和八度错误会降低可靠性。</p>
-<p><a href="https://www.fon.hum.uva.nl/praat/manual/Sound__To_Pitch__ac____.html">Praat 自相关文档</a> ·
-<a href="https://parselmouth.readthedocs.io/en/stable/api_reference.html">Parselmouth API 与内置 Praat 版本</a></p>
-<p>STFT 使用 40 ms Hann 窗、1024 点 FFT。频谱显示 0–8 kHz，相对该录音最大谱功率；
-长录音显示时降低时间采样密度。图上不能直接推断口腔姿势、诊断元音正确性或比较不同麦克风的绝对音量。</p>
-<h3>4. 查词与重音</h3>
-<p>ECDICT 提供英汉释义、词形和主要为英式的词典音标。CMUdict 提供美式音素变体、音节数和词汇重音。
-词典重音不是句中必须达到的音高值；弱读、连读和信息焦点会改变实际实现。IPA 转换是参考表示，词库可能有错误。</p>
-<p><a href="https://github.com/skywind3000/ECDICT">ECDICT</a> ·
-<a href="https://github.com/cmusphinx/cmudict">CMUdict</a></p>
-<h3>5. 本工具的诊断边界</h3>
-<p>音素候选规则在先前成人小样本测试中误报偏多，没有通过有效性验收，因此仍不自动判音素错误。
-音高和能量也不自动判定重音正确。练习反馈需要回听原音，必要时由语言教师复核。</p>
-<p><a href="https://www.pearsonpte.com/pte-academic/test-format/speaking-and-writing">Pearson 口语题型与评分描述</a> ·
-<a href="https://www.pearsonpte.com/content/dam/ELL/pte/pearsonpte/pdfs/pte-academic-pdfs/PTE-Academic-Test-Taker-Score-Guide.pdf">官方 Score Guide</a></p>
-<p>调研核对：2026-12-01。记录公开可查的要求与实现方法，不宣称使用了培生内部评分模型。</p>
+"""Measurement definitions and limits shown in the application."""
+from .i18n import language
+
+_ZH = """
+<h2>方法与限制</h2>
+<p>本工具提供声学测量和回听线索，不输出 PTE 评分或自动发音诊断。</p>
+<h3>音频与时间</h3>
+<p>音频解码为 16 kHz 单声道。Whisper large-v3 提供转写；字符 CTC 强制对齐补充逐词时间。
+原音与原始识别保留。词界为模型估计，低置信或缺失位置不作为可靠诊断证据。</p>
+<h3>声学轨道</h3>
+<ul><li>波形：原始采样幅度。</li><li>音高：Praat 自相关 F0，60–500 Hz，20 ms 步长；无声和不可靠位置留空。</li>
+<li>能量：40 ms 窗口 RMS 换算为 dBFS，不是声压级。</li>
+<li>频谱：40 ms Hann 窗、1024 点 FFT，相对该录音谱峰值。不能据亮度比较不同设备的绝对音量。</li></ul>
+<h3>示范对比</h3>
+<p>原音与示范使用同词序映射。对比模式只调整图形时间坐标，不改变声音或真实时长。
+淡紫带表示近似映射，不加入可靠词对。对比波形各自峰值归一，F0 转为相对中位数的半音，
+能量相对语音帧中位数。各自语音模式保留原始单位。</p>
+<p>试听尾音保护增加前 25 ms、后最多 90 ms，并限制不包含完整下一词；不改写测量词界。</p>
+<h3>回听筛选</h3>
+<p>停顿由持续低能量证据测量，不直接使用词界间隙。250/800/1200 ms 用于紧密词组、句中、句间筛选。
+逐词时长以至少8个可靠非边界词建立中位数/MAD基线；示范差异先折算整段语速。
+这些参数是工程筛选值，不是语言学统一标准或考试扣分线。</p>
+<p>重音线索结合可靠核心元音时长、能量、F0和词典参照，排除边界、文本不匹配和有意强调。
+词典重音不等于实际发音评价；保守字母映射不是人工音节边界。音素规则尚未通过有效性验证。</p>
+<h3>来源</h3>
+<p><a href="https://www.fon.hum.uva.nl/praat/manual/Sound__To_Pitch__ac____.html">Praat</a> ·
+<a href="https://github.com/cmusphinx/cmudict">CMUdict</a> ·
+<a href="https://github.com/skywind3000/ECDICT">ECDICT</a> ·
+<a href="https://arxiv.org/abs/2303.00747">WhisperX 对齐方法</a></p>
+<p>重音、弱读及停顿解释依赖语境。合成示范不是教师验证的标准；学习效果需真人听评及跨句复查。</p>
 """
+_EN = """
+<h2>Methods and limits</h2>
+<p>This tool provides acoustic measurements and listening cues, not PTE scores or validated pronunciation diagnoses.</p>
+<h3>Audio and timing</h3>
+<p>Audio is decoded to 16 kHz mono. Whisper large-v3 provides ASR; character CTC alignment adds word timing.
+Original audio and ASR are preserved. Word boundaries are estimates; low-confidence or missing boundaries are not reliable diagnostic evidence.</p>
+<h3>Acoustic tracks</h3>
+<ul><li>Waveform: original sample amplitude.</li><li>Pitch: Praat autocorrelation F0, 60–500 Hz, 20 ms steps; uncertain and unvoiced frames remain missing.</li>
+<li>Energy: 40 ms RMS in dBFS, not sound-pressure level.</li><li>Spectrum: 40 ms Hann window, 1024-point FFT, relative to the recording spectral peak.
+Brightness does not compare absolute loudness across devices.</li></ul>
+<h3>Reference comparison</h3>
+<p>Matching words map reference display coordinates to your audio. Display alignment does not change sound or true duration.
+Shaded approximate boundaries are excluded from reliable diagnostic pairs. Waveforms are peak-normalized; F0 is relative to each median;
+energy is relative to median speech-frame energy. Individual modes retain original units.</p>
+<p>Tail protection adds 25 ms before and up to 90 ms after a selection without including the complete next word. Measured boundaries are unchanged.</p>
+<h3>Review criteria</h3>
+<p>Pauses require sustained low-energy evidence, not just word gaps. The 250/800/1200 ms criteria target cohesive phrases,
+within-sentence and inter-sentence positions. Word-duration baselines require at least eight reliable non-boundary words;
+reference comparisons adjust for overall rate. These are engineering filters, not linguistic norms or exam deductions.</p>
+<p>Stress cues combine reliable vowel-nucleus duration, energy, F0 and lexical references, excluding uncertain boundaries,
+text mismatches and intentional emphasis. Lexical stress and conservative spelling highlights are references, not measured correctness.
+Phoneme diagnosis remains unvalidated.</p>
+<h3>Sources</h3>
+<p><a href="https://www.fon.hum.uva.nl/praat/manual/Sound__To_Pitch__ac____.html">Praat</a> ·
+<a href="https://github.com/cmusphinx/cmudict">CMUdict</a> ·
+<a href="https://github.com/skywind3000/ECDICT">ECDICT</a> ·
+<a href="https://arxiv.org/abs/2303.00747">WhisperX alignment methods</a></p>
+<p>Stress, weak forms and pauses require context. Synthetic speech is not a teacher-verified standard. Learning effects require listening review and new contexts.</p>
+"""
+
+
+def methods_html():
+    return _EN if language() == "en" else _ZH
+
+
+# Compatibility for callers that import the Chinese document directly.
+METHODS_HTML = _ZH

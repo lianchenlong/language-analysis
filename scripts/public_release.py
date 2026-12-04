@@ -26,7 +26,7 @@ def audit(name, data):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--output", type=Path, default=ROOT / "output" / "opensource-0.13.0")
+    parser.add_argument("--output", type=Path, default=ROOT / "output" / "opensource-0.14.0")
     args = parser.parse_args()
     output = args.output.resolve()
     release_root = (ROOT / "output").resolve()

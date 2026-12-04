@@ -29,11 +29,14 @@ jobs:
           enable-cache: true
       - run: uv sync --locked --extra desktop
       - run: uv run --locked --extra desktop python -m pytest
+      - name: Build native Mac development host
+        if: runner.os == 'macOS'
+        run: uv run --locked --extra desktop ptecoach mac-app
       - run: uv run --locked --extra desktop python scripts/public_release.py
       - name: Install built wheel outside source imports
         shell: bash
         run: |
-          uv pip install --python .ci-venv --reinstall --no-deps output/opensource-0.13.0/*.whl
+          uv pip install --python .ci-venv --reinstall --no-deps output/opensource-0.14.0/*.whl
           cd "$RUNNER_TEMP"
           "$GITHUB_WORKSPACE/.ci-venv/${{ runner.os == 'Windows' && 'Scripts/python.exe' || 'bin/python' }}" -m ptecoach doctor
           "$GITHUB_WORKSPACE/.ci-venv/${{ runner.os == 'Windows' && 'Scripts/python.exe' || 'bin/python' }}" "$GITHUB_WORKSPACE/scripts/public_acceptance.py" --home "$RUNNER_TEMP/PTECoachAcceptance" --gui

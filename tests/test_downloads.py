@@ -34,10 +34,10 @@ def test_resume_then_checksum_validation(tmp_path, monkeypatch):
     requests = []
     def get(url, **kwargs):
         requests.append(kwargs["headers"])
-        return Response(206, b"second", {"Content-Length": "6"})
+        return Response(206, b"second", {"Content-Length": "6", "Content-Range": "bytes 5-10/11"})
     monkeypatch.setattr(models.requests, "get", get)
     models.download_file("https://example.invalid/model", target, lambda *a: None, "model", expected)
-    assert requests == [{"Range": "bytes=5-"}]
+    assert requests == [{"Accept-Encoding": "identity", "Range": "bytes=5-"}]
     assert target.read_bytes() == b"firstsecond" and not partial.exists()
 
 
@@ -60,10 +60,10 @@ def test_bad_hash_preserves_previous_completed_file(tmp_path, monkeypatch):
     assert not target.with_suffix(".bin.part").exists()
 
 
-def test_complete_partial_handles_range_error(tmp_path, monkeypatch):
+def test_complete_partial_is_reused_without_network(tmp_path, monkeypatch):
     target = tmp_path / "model.bin"
     target.with_suffix(".bin.part").write_bytes(b"complete")
-    monkeypatch.setattr(models.requests, "get", lambda *a, **k: Response(416))
+    monkeypatch.setattr(models.requests, "get", lambda *a, **k: pytest.fail("Complete part should not use network"))
     models.download_file("https://example.invalid/model", target, lambda *a: None, "model",
                          hashlib.sha256(b"complete").hexdigest())
     assert target.read_bytes() == b"complete"
@@ -76,3 +76,49 @@ def test_truncated_response_keeps_partial_for_retry(tmp_path, monkeypatch):
         models.download_file("https://example.invalid/model", target, lambda *a: None, "model")
     assert not target.exists()
     assert target.with_suffix(".bin.part").read_bytes() == b"short"
+
+
+def test_gzip_length_is_not_compared_to_decoded_body(tmp_path, monkeypatch):
+    target = tmp_path / "cmudict.dict"
+    body = b"DECODED DICTIONARY\n" * 100
+    calls = []
+    def get(url, **kwargs):
+        calls.append(kwargs["headers"])
+        # iter_content returns decoded bytes even if the server ignores identity.
+        return Response(200, body, {"Content-Length": "40", "Content-Encoding": "gzip"})
+    monkeypatch.setattr(models.requests, "get", get)
+    models.download_file("https://example.invalid/dict", target, lambda *a: None, "cmudict.dict",
+                         hashlib.sha256(body).hexdigest())
+    assert target.read_bytes() == body
+    assert calls == [{"Accept-Encoding": "identity"}]
+
+
+def test_gzip_response_still_requires_expected_hash(tmp_path, monkeypatch):
+    target = tmp_path / "cmudict.dict"
+    target.write_bytes(b"previous-good")
+    monkeypatch.setattr(models.requests, "get", lambda *a, **k: Response(
+        200, b"wrong", {"Content-Length": "10", "Content-Encoding": "gzip"}))
+    with pytest.raises(ValueError, match="校验失败"):
+        models.download_file("https://example.invalid/dict", target, lambda *a: None, "cmudict.dict", "0" * 64)
+    assert target.read_bytes() == b"previous-good"
+
+
+@pytest.mark.parametrize("response", [
+    Response(416),
+    Response(206, b"wrong offset", {"Content-Length": "12", "Content-Range": "bytes 1-12/20"}),
+    Response(206, b"encoded range", {"Content-Encoding": "gzip", "Content-Range": "bytes 3-9/10"}),
+])
+def test_invalid_range_retries_from_start(tmp_path, monkeypatch, response):
+    target = tmp_path / "model.bin"
+    target.with_suffix(".bin.part").write_bytes(b"old")
+    responses = iter((response, Response(200, b"complete", {"Content-Length": "8"})))
+    calls = []
+    def get(url, **kwargs):
+        calls.append(kwargs["headers"])
+        return next(responses)
+    monkeypatch.setattr(models.requests, "get", get)
+    models.download_file("https://example.invalid/model", target, lambda *a: None, "model",
+                         hashlib.sha256(b"complete").hexdigest())
+    assert target.read_bytes() == b"complete"
+    assert calls == [{"Accept-Encoding": "identity", "Range": "bytes=3-"},
+                     {"Accept-Encoding": "identity"}]

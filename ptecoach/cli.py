@@ -24,7 +24,10 @@ def parser():
     common.add_argument("--device", choices=("cpu", "auto"), default="cpu")
     commands = result.add_subparsers(dest="command", required=True)
     commands.add_parser("doctor", parents=[common])
-    commands.add_parser("gui", parents=[common])
+    gui = commands.add_parser("gui", parents=[common])
+    gui.add_argument("--language", choices=("zh-CN", "en"))
+    mac = commands.add_parser("mac-app", parents=[common])
+    mac.add_argument("--open", action="store_true", dest="open_app")
     commands.add_parser("worker", parents=[common], help=argparse.SUPPRESS)
     resources = commands.add_parser("resources")
     sub = resources.add_subparsers(dest="operation", required=True)
@@ -74,7 +77,15 @@ def main(argv=None):
                 if importlib.util.find_spec("PySide6") is None:
                     raise RuntimeError('Desktop dependencies missing. Install: pip install -e ".[desktop]"')
                 from .ui import run
-                run()
+                run(language_override=args.language)
+            elif args.command == "mac-app":
+                from .macos_app import create_app
+                home, model_root = locations()
+                path = create_app(home=home, models=model_root)
+                print(path)
+                if args.open_app:
+                    import subprocess
+                    subprocess.run(["open", str(path)], check=True)
             elif args.command == "resources":
                 from .api import resource_status, prepare_resources
                 if args.operation == "prepare":

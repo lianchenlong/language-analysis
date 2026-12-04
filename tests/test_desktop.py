@@ -50,3 +50,84 @@ def test_permission_request_uses_context_and_never_records_before_grant(monkeypa
     assert calls[0][0] is dialog
     assert dialog.audio_source is None
     dialog.close()
+
+
+def test_mac_missing_usage_declaration_is_not_reported_as_user_denial(monkeypatch):
+    import ptecoach.practice as practice
+    import ptecoach.macos_app as host
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(practice.sys, "platform", "darwin")
+    monkeypatch.setattr(host, "microphone_usage_declared", lambda: False)
+    dialog = practice.PracticeDialog(assignment())
+    dialog.start_capture()
+    assert "mac-app --open" in dialog.status.text()
+    assert "被拒绝" not in dialog.status.text()
+    assert dialog.audio_source is None
+    dialog.close()
+
+
+def test_permission_request_deduplicates_and_ignores_late_callback(monkeypatch):
+    import ptecoach.practice as practice
+    app = QApplication.instance() or QApplication([])
+    calls = []
+    class Permissions:
+        def checkPermission(self, permission):
+            return Qt.PermissionStatus.Undetermined
+        def requestPermission(self, permission, context, callback):
+            calls.append(callback)
+    class Core:
+        @staticmethod
+        def instance():
+            return Permissions()
+    monkeypatch.setattr(practice, "QCoreApplication", Core)
+    dialog = practice.PracticeDialog(assignment())
+    dialog.start_capture()
+    dialog.start_capture()
+    assert len(calls) == 1
+    dialog.reject()
+    class Granted:
+        def status(self):
+            return Qt.PermissionStatus.Granted
+    calls[0](Granted())
+    assert dialog.audio_source is None
+
+
+def test_language_switch_preserves_record_selection_zoom_and_draft(monkeypatch, tmp_path):
+    import copy
+    import json
+    from pathlib import Path
+    from ptecoach.i18n import using_language
+    from ptecoach.ui import MainWindow
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setenv("PTECOACH_HOME", str(tmp_path / "LanguageAcceptance"))
+    with using_language("zh-CN"):
+        window = MainWindow()
+        window.auto_enhance = lambda _: None
+        window.show()
+        result = json.loads((Path(__file__).parent / "fixtures/analysis.json").read_text("utf8"))
+        before = copy.deepcopy(result)
+        window.render_result(result)
+        window.window_seconds = 5.
+        window.set_view(0)
+        window.select_word(3)
+        window.source.setText("中文草稿.wav")
+        window.reference.setPlainText("用户原文")
+        window.rate.setCurrentIndex(0)
+        window.spectrum_band.setCurrentIndex(1)
+        app.processEvents()
+        window.change_language("en")
+        app.processEvents()
+        assert window.tools_button.text() == "More"
+        assert window.record_button.text() == "Record audio"
+        assert window.source.text() == "中文草稿.wav"
+        assert window.reference.toPlainText() == "用户原文"
+        assert window.selected_words == (3, 3)
+        assert window.window_seconds == 5.
+        assert window.rate.currentIndex() == 0
+        assert window.spectrum_band.currentIndex() == 1
+        assert window.result == before
+        window.change_language("zh-CN")
+        app.processEvents()
+        assert window.tools_button.text() == "更多"
+        assert window.result == before
+        window.close()
