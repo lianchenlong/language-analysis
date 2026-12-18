@@ -45,10 +45,14 @@ def key(r):
     return r["utterance"], r["word_index"], r["phone_index"]
 
 
-def eligible(r):
+def weak_clock(r):
+    return r["whole"] or r["alignment"] != "ctc_forced" or (r["alignment_confidence"] or 0) < 0.5
+
+
+def eligible(r, *, allow_weak=False):
     if r["abstain"]:
         return r["abstain"]
-    if r["whole"] or r["alignment"] != "ctc_forced" or (r["alignment_confidence"] or 0) < 0.5:
+    if not allow_weak and weak_clock(r):
         return "weak_clock"
     if r["pos"] == "PROPN" or not re.fullmatch("[a-z]+(?:'[a-z]+)?", r["word"]):
         return "unreliable_text"
@@ -215,7 +219,8 @@ def metrics(rows, probs):
     )
 
 
-def fit(train, dev, control, refs, paired, *, baseline=True):
+def grouped_scores(train, dev, vector, *, target=1, speaker_folds=None):
+    """Fit the shared development classifier; supplied folds stay fixed across subsets."""
     import numpy as np
     from sklearn.feature_extraction import DictVectorizer
     from sklearn.linear_model import LogisticRegression
@@ -223,12 +228,6 @@ def fit(train, dev, control, refs, paired, *, baseline=True):
     from sklearn.preprocessing import StandardScaler
     from sklearn.pipeline import make_pipeline
     from threadpoolctl import threadpool_limits
-
-    def vector(r):
-        vector = features(r, control, matched_margin(r, refs) if paired else None, paired)
-        if not baseline:
-            del vector["baseline"], vector["control_support"]
-        return vector
 
     def classifier():
         return make_pipeline(
@@ -240,20 +239,53 @@ def fit(train, dev, control, refs, paired, *, baseline=True):
     if set(r["speaker"] for r in train) & set(r["speaker"] for r in dev):
         raise ValueError("Speaker leakage")
     x = [vector(r) for r in train]
-    y = np.array([r["human_score"] < 1 for r in train], dtype=int)
+    y = np.array([r["human_score"] < target for r in train], dtype=int)
     groups = np.array([r["speaker"] for r in train])
     oof = np.empty(len(train))
-    folds = []
+    if speaker_folds is None:
+        speaker_folds = [
+            sorted(set(groups[b].tolist())) for _, b in GroupKFold(n_splits=5).split(x, y, groups)
+        ]
+    speakers = [speaker for fold in speaker_folds for speaker in fold]
+    if (
+        len(speaker_folds) != 5
+        or not all(speaker_folds)
+        or len(speakers) != len(set(speakers))
+        or set(speakers) != set(groups)
+    ):
+        raise ValueError("Incomplete or overlapping training speakers")
     with threadpool_limits(limits=1):
-        for a, b in GroupKFold(n_splits=5).split(x, y, groups):
+        for fold in speaker_folds:
+            held = np.isin(groups, fold)
+            a, b = np.flatnonzero(~held), np.flatnonzero(held)
             model = classifier().fit([x[i] for i in a], y[a])
             oof[b] = model.decision_function([x[i] for i in b])
-            folds.append(sorted(set(groups[b].tolist())))
         calibrator = LogisticRegression(C=1.0, max_iter=500).fit(oof[:, None], y)
         model = classifier().fit(x, y)
-        logits = model.decision_function([vector(r) for r in dev])
+        dev_x = [vector(r) for r in dev]
+        logits = model.decision_function(dev_x)
         probs = calibrator.predict_proba(logits[:, None])[:, 1]
-        raw = model.predict_proba([vector(r) for r in dev])[:, 1]
+        raw = model.predict_proba(dev_x)[:, 1]
+    return dict(
+        folds=speaker_folds,
+        raw=raw,
+        calibrated=probs,
+        oof=calibrator.predict_proba(oof[:, None])[:, 1],
+        coefficients=dict(zip(model[0].get_feature_names_out(), model[-1].coef_[0].tolist())),
+    )
+
+
+def fit(train, dev, control, refs, paired, *, baseline=True):
+    import numpy as np
+
+    def vector(r):
+        values = features(r, control, matched_margin(r, refs) if paired else None, paired)
+        if not baseline:
+            del values["baseline"], values["control_support"]
+        return values
+
+    scores = grouped_scores(train, dev, vector)
+    folds, raw, probs = scores["folds"], scores["raw"], scores["calibrated"]
     report = dict(folds=folds, raw=metrics(dev, raw), calibrated=metrics(dev, probs), categories={})
     report["calibration_bins"] = []
     for lower, upper in zip((0, 0.01, 0.05, 0.1, 0.25, 0.5), (0.01, 0.05, 0.1, 0.25, 0.5, 1.0)):
@@ -410,14 +442,28 @@ def repeated(rows, control_rows):
     )
 
 
-def experiment(root, out, voice, expected):
-    controls_raw = list(load(root, "libri", "control"))
+def development_rows(root, expected):
     partitions = {f: list(load(root, "ocean", f)) for f in ("train", "dev")}
     for field in ("speaker", "utterance", "audio_sha256"):
         if {r[field] for r in partitions["train"]} & {r[field] for r in partitions["dev"]}:
             raise ValueError("Overlapping partitions: " + field)
     if len({r["utterance"] for rows in partitions.values() for r in rows}) != expected:
         raise ValueError("Incomplete training cache")
+    vocabulary = {r["word"] for rows in partitions.values() for r in rows}
+    with sqlite3.connect(lexicon_path().resolve().as_uri() + "?mode=ro", uri=True) as db:
+        cmu = {
+            word: json.loads(record[0])
+            for word in vocabulary
+            if (record := db.execute("SELECT variants FROM pronunciations WHERE word=?", (word,)).fetchone())
+        }
+    for rows in partitions.values():
+        alternate_distances(rows, cmu)
+    return partitions
+
+
+def experiment(root, out, voice, expected):
+    controls_raw = list(load(root, "libri", "control"))
+    partitions = development_rows(root, expected)
     synthetic = [r for f in partitions for r in load(root, voice, f)] if voice else []
     seen = {r["utterance"] for r in synthetic}
     if voice and {(r["fold"], r["utterance"]) for r in synthetic} != {
@@ -445,16 +491,8 @@ def experiment(root, out, voice, expected):
     report["control_recordings"] = len({r["utterance"] for r in controls_raw})
     report["control_speakers"] = len({r["speaker"] for r in controls_raw})
     report["synthetic_recordings"] = len(seen)
-    vocabulary = {r["word"] for rows in partitions.values() for r in rows}
-    with sqlite3.connect(lexicon_path().resolve().as_uri() + "?mode=ro", uri=True) as db:
-        cmu = {
-            word: json.loads(record[0])
-            for word in vocabulary
-            if (record := db.execute("SELECT variants FROM pronunciations WHERE word=?", (word,)).fetchone())
-        }
     usable = {}
     for fold, rows in partitions.items():
-        alternate_distances(rows, cmu)
         usable[fold] = [r for r in rows if not eligible(r)]
         report["coverage"][fold] = dict(
             utterances=len({r["utterance"] for r in rows}),

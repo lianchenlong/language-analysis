@@ -101,6 +101,7 @@ python scripts/public_phone_cache.py ocean /data/speechocean762 output/phones --
 python scripts/public_phone_cache.py libri /data/LibriSpeech/dev-clean output/phones --limit 4 --asr
 python scripts/public_phone_cache.py kokoro-af_heart /data/speechocean762 output/phones --cpu
 python scripts/public_phone_experiment.py output/phones output/experiment --voice kokoro-af_heart
+python scripts/public_phone_e1.py output/phones output/e1
 python scripts/public_phone_review.py output/experiment/acoustic.jsonl /data/speechocean762 output/phone-review
 python scripts/public_phone_review.py output/phone-review/manifest.json --feedback phone-reviews.json
 ```
@@ -110,3 +111,9 @@ Cache extraction uses known text and optional exact-occurrence Whisper probabili
 Five speaker-grouped folds provide out-of-fold logits for sigmoid calibration. Report performance on separate development speakers, both with and without reference features. Scores below 1 are proxy positives, not evidence of a particular substitution. Categories overlap and are disabled regardless of development results. No test threshold search. Review cases separate classifier false positives from raw decoder discrepancies; HTML contains audio.
 
 The offline repetition audit uses the first eligible occurrence per recording per expected phone, a control-rate Beta prior of strength 10 and at least three recordings with the same edit. A posterior above 95% measures repeated decoder divergence, not user error. Top-three support requires explicit corresponding annotations on two separate recordings. No automatic grouping of personal recordings or diagnosis.
+
+### E1: weak word boundaries and low-score detection
+
+E1 uses only Ocean train/dev caches, Libri controls and the local lexicon. A reproduces the real-control model. B relaxes only clock exclusion and uses raw CTC confidence, whole-utterance fallback, alignment method and score. Both share five training speaker folds, regularization and calibration method. Human scores `<1` are primary; `<2` tests sensitivity. No new audio inference, playback changes or diagnosis.
+
+`report.json` covers both full and mapped development populations. Abstentions cannot trigger alerts and count as misses. AP ranks them last at zero; a second AP omits their final contribution. Clock-stratified AUC includes scored-only, zero-ranked and best possible zero-ranked results. `envelope_*` maximizes recall at a precision floor on development data, not a deployment threshold. `train_locked_*` selects thresholds only on training out-of-fold scores. Paired intervals use 2,000 development-speaker resamples with fixed fitted models. `dev-scores.jsonl` uses `null` for abstentions. Within-word ranking does not verify timestamps or specific edits.

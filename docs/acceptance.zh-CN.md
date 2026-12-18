@@ -97,6 +97,7 @@ python scripts/public_phone_cache.py kokoro-af_heart /data/speechocean762 output
 
 ```sh
 python scripts/public_phone_experiment.py output/phones output/experiment --voice kokoro-af_heart
+python scripts/public_phone_e1.py output/phones output/e1
 python scripts/public_phone_review.py output/experiment/acoustic.jsonl /data/speechocean762 output/phone-review
 python scripts/public_phone_review.py output/phone-review/manifest.json --feedback phone-reviews.json
 ```
@@ -104,3 +105,9 @@ python scripts/public_phone_review.py output/phone-review/manifest.json --feedba
 - 只在训练说话人上做五折分组交叉验证，用折外预测拟合 sigmoid 校准，再在开发组比较不加对照、加真人对照、再加同句合成差值。人工单音素分低于 1 是代理标签，不等于某一具体替换成立。报告同时给出可用位置内和全部阳性上的召回率。对照的解码分歧率不等于误报率。CMU 多读音、常用弱读、元音间闪音及辅音群中 t/d 省略只作变体敏感性特征，不修改词界或人工标签。
 - 固定概率阈值 0.5，不搜索测试集。分类别统计只作准入筛查；开发组 Wilson 下界达 90% 且至少三位说话人触发也不自动上线。类别可重叠。`exact_edit_support` 单列具体类型支持，未知和近似标签不算已证实。复核优先选分类器误报，数量不足则单列人工满分而解码不同的原始样例，最多 100 条，每个词位置一次。
 - 累积实验按说话人、期望音素和录音去重，取每段首个合格位置。每类编辑至少来自 3 段录音且对照有 30 个机会；以平滑对照率为 Beta 先验均值，强度 10。超过对照率的后验概率大于 95% 只说明模型反复分歧。每人至多取 3 项，以至少 2 段独立人工标注明确支持相同编辑为命中，分母同时报告固定槽位和实际展示数。证据不足不代表读对。只在有说话人 ID 的离线实验运行，不把本机多人的录音合并为一个用户。
+
+### E1：弱词界与低分检测
+
+独立读取 Ocean 训练/开发及 Libri 对照缓存和本地词典，不需要合成示范或重新推理。A 沿用上述真人对照组；B 仅放宽词界要求，使用原始 CTC 置信度、整句回退标记、对齐方法和分数。两组共享训练说话人五折、正则和校准方法。人评分 `<1` 为主，`<2` 为敏感性分析；不修改回听时间或诊断开关。
+
+`report.json` 分别统计开发全集与映射成功子集。弃判不能触发提示，计入召回分母；AP 将弃判并列置零，另报去掉末档贡献的版本。分层 AUC 同列可评分、含零分弃判及相同弃判条件下的理论上限。`envelope_*` 是开发集上满足精确率要求的最大召回，不是可部署阈值；`train_locked_*` 仅用训练折外分数选阈值。按开发说话人配对重采样 2,000 次，固定已训练模型。`dev-scores.jsonl` 中弃判为 `null`。同词排序不能验证音频边界或具体误读。
