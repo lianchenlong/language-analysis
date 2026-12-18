@@ -217,7 +217,7 @@ def collect_phones(result, samples, progress, force_cpu):
         result["phone_hypotheses"] = alternatives
     result["versions"]["phoneme_device"] = device
     if evidence:
-        result["versions"]["phone_comparison"] = "feature-margin-2"
+        result["versions"]["phone_comparison"] = "feature-margin-3"
     return [p for p in evidence if not p.get("alternative")]
 
 

@@ -17,6 +17,11 @@ def compact_check(other):
         "audio", "words", "word_timing", "synthesis_segments", "target_signature", "provenance",
         "alignment", "status", "reference", "text_source", "regions") if key in other}
     check["phrasing"] = {"boundaries": other.get("phrasing", {}).get("boundaries", [])}
+    check["phonemes"] = [
+        {"word_index": p["word_index"], "edits": p.get("edits", []),
+         "supported_distance": p.get("supported_distance"), "phone_spans": [
+            {"phone": s["phone"], "log_margin": s.get("log_margin")} for s in p["phone_spans"]]}
+        for p in other.get("phonemes", []) if p.get("phone_spans") and p.get("word_index") is not None]
     return check
 
 

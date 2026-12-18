@@ -15,6 +15,21 @@ def comparison_html(result, comparison, index=None):
     if check:
         parts.append(f" · {label('辅助核对', 'Cross-check')}: {escape(str(check['voice']))} ({check['reliable_pairs']})")
     parts.append('</p>')
+    contrasts = []
+    for field, name in [('phone_contrasts', label('主示范', 'Primary')),
+                        ('secondary_contrasts', label('辅助示范', 'Secondary'))]:
+        for key, values in comparison.get(field, {}).items():
+            if index is not None and int(key) != index:
+                continue
+            word = escape(result['words'][int(key)]['text'])
+            differences = ' · '.join(f"{escape(v['phone'])} {v['delta']:+.2f}" for v in values)
+            shared = ', '.join(f"#{v['position']+1} {escape(v['phone'])}" for v in values if v.get('shared_edit'))
+            note = ''
+            if shared:
+                note = '<br>' + shared + ' · ' + label(
+                    '示范也出现相同解码分歧，不能据此归因于你的发音。',
+                    'The same decoded difference appears in the reference. This does not isolate your pronunciation.')
+            contrasts.append(f'<p>{int(key)+1}. {word} / {name}: {differences}{note}</p>')
     fields = [('pitch_st', label('相对音高', 'Relative F0'), 'st'),
               ('f0_range_semitones', label('音高范围', 'F0 range'), 'st'),
               ('f0_peak_fraction', label('峰值位置', 'Peak position'), '%'),
@@ -41,6 +56,12 @@ def comparison_html(result, comparison, index=None):
                            'Levels use each speaker’s median over reliable pairs. Differences are yours minus the primary reference; shares differ in percentage points.') + '</p>')
         headings = label(('词', '测量', '你', '主示范', '差值'), ('Word', 'Measure', 'You', 'Reference', 'Difference'))
         parts.append('<table cellpadding="4"><tr>' + ''.join(f'<th>{h}</th>' for h in headings) + '</tr>' + ''.join(rows) + '</table>')
+    if contrasts:
+        parts.append('<h3>' + label('音素对照 · 模型分歧', 'Phone contrasts · Model evidence') + '</h3>')
+        parts.append('<p>' + label(
+            '你的区间对数差减去示范值，仅比较音素序列相同且词界可靠的词。负值不代表读错，先听原音与示范。',
+            'Your log margin minus the reference, only for reliable words with identical phone sequences. Negative values do not imply errors. Listen to both recordings.') + '</p>')
+        parts.extend(contrasts)
     return ''.join(parts)
 
 

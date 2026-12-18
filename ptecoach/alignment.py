@@ -68,7 +68,7 @@ def frame_geometry(config):
     return field, stride
 
 
-def force_align(samples, words, progress=lambda *a: None, force_cpu=False, *, segments=None):
+def force_align(samples, words, progress=lambda *a: None, force_cpu=False, *, segments=None, resources=None):
     import torch
     from transformers import Wav2Vec2FeatureExtractor, Wav2Vec2ForCTC, Wav2Vec2Config
     output = [dict(index=i, text=w["text"], start=w.get("start"), end=w.get("end"),
@@ -102,12 +102,17 @@ def force_align(samples, words, progress=lambda *a: None, force_cpu=False, *, se
     vocab = json.loads((root / "vocab.json").read_text("utf8"))
     device = "cuda" if torch.cuda.is_available() and not force_cpu else "cpu"
     torch.set_num_threads(8)
-    extractor = Wav2Vec2FeatureExtractor.from_pretrained(str(root), local_files_only=True)
-    config = Wav2Vec2Config.from_pretrained(str(root), local_files_only=True)
-    # Inference does not use training-time SpecAugment or its random mask vector.
-    config.mask_time_prob = config.mask_feature_prob = 0.
-    config.apply_spec_augment = False
-    model = Wav2Vec2ForCTC.from_pretrained(str(root), config=config, local_files_only=True).eval()
+    if resources is not None and "aligner" in resources:
+        extractor, model = resources["aligner"]
+    else:
+        extractor = Wav2Vec2FeatureExtractor.from_pretrained(str(root), local_files_only=True)
+        config = Wav2Vec2Config.from_pretrained(str(root), local_files_only=True)
+        # Inference does not use training-time SpecAugment or its random mask vector.
+        config.mask_time_prob = config.mask_feature_prob = 0.
+        config.apply_spec_augment = False
+        model = Wav2Vec2ForCTC.from_pretrained(str(root), config=config, local_files_only=True).eval()
+        if resources is not None:
+            resources["aligner"] = extractor, model
     try:
         model.to(device)
     except RuntimeError:
@@ -219,9 +224,10 @@ def force_align(samples, words, progress=lambda *a: None, force_cpu=False, *, se
     if meta["aligned"] < len(words):
         meta["status"] = "partial"
     del model
-    gc.collect()
-    if torch.cuda.is_available():
-        torch.cuda.empty_cache()
+    if resources is None:
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
     return output, meta
 
 

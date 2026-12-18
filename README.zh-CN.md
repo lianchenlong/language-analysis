@@ -71,6 +71,8 @@ uv run --extra desktop python -m pytest
 
 选词后打开**选区依据与练法**或导出 HTML，查看相对音高、能量、意群节奏和实验性音素对照。原文与转写局部不同时，分别显示两种假设，不据此判错。没有辅助文本时，期望读音来自转写。参见[独立评测](docs/acceptance.zh-CN.md#语音证据评测)。
 
+新版示范会单列同词、同音素序列的模型差值，标明示范也出现的解码分歧。差值不是发音分数。选中有可复核音素差异的单词后，可在详情底部用**听后确认**记录自己的听感，或选「未标注 / 撤销」再确认。反馈仅存在本机历史库，不写入报告，不参与评分；删除记录或相关证据改变时失效。详见[音素级开发实验](docs/acceptance.zh-CN.md#音素级开发实验)。
+
 ## 许可
 
 GPL-3.0-or-later。依赖和数据保留各自许可，见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。Python 包未发布至 PyPI。贡献和安全报告分别见[贡献指南](CONTRIBUTING.zh-CN.md)和 [SECURITY.md](SECURITY.md)。

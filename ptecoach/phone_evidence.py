@@ -80,15 +80,40 @@ def supported_distance(expected, core, extended):
     return min(distances)
 
 
-def margin(log_probs, target, phones):
+def segment_stats(log_probs, target, phones):
     """Mean log posterior minus strongest competing segment mean (natural log).
 
     Subtracting the same framewise non-blank normalizer from both terms
     cancels exactly. Never include blank or other special tokens as rivals.
     """
-    others = [p for p in phones if p != target]
+    others = sorted(p for p in phones if p != target)
     if not len(log_probs) or not others:
-        return None
+        return None, None, None
     means = log_probs.mean(axis=0)
-    value = means[target] - np.max(means[others])
-    return round(float(value), 4) if np.isfinite(value) else None
+    rival = others[int(np.argmax(means[others]))]
+    value = means[target] - means[rival]
+    if not np.isfinite(value):
+        return None, None, None
+    return round(float(value), 4), round(float(means[target]), 4), rival
+
+
+def margin(log_probs, target, phones):
+    return segment_stats(log_probs, target, phones)[0]
+
+
+def paired_margins(left, right):
+    """Same word occurrence, same complete phone sequence, independent clocks."""
+    a, b = left.get('phone_spans', []), right.get('phone_spans', [])
+    if not a or [p['phone'] for p in a] != [p['phone'] for p in b]:
+        return []
+    def changes(record):
+        if record.get('supported_distance') is None:
+            return set()
+        return {(e['position'], e['expected'], e['observed']) for e in record.get('edits', [])
+                if e['operation'] in ('substitution', 'deletion')}
+    shared = {e[0] for e in changes(left) & changes(right)}
+    return [dict(phone=p['phone'], position=i, delta=round(p['log_margin']-q['log_margin'], 4),
+                 shared_edit=i in shared)
+            for i, (p, q) in enumerate(zip(a, b))
+            if p.get('log_margin') is not None and q.get('log_margin') is not None
+            and np.isfinite(p['log_margin']) and np.isfinite(q['log_margin'])]

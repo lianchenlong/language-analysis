@@ -1,4 +1,13 @@
 {
+  "听后确认": "Save listening feedback",
+  "未标注 / 撤销": "Unmarked / Clear",
+  "听到了差异": "Heard a difference",
+  "未听出差异": "Heard no difference",
+  "无法判断": "Not sure",
+  "只记录这个词的回听感受，不是发音判定。仅存本机，不随报告导出。": "Your impression of this word, not a diagnosis. Stored locally, excluded from exports.",
+  "已更新本机回听记录。": "Local feedback updated.",
+  "录音或证据已更改，请重新选择。": "The recording or evidence changed. Select again.",
+  "回听这个词时，是否听到了模型所示的差异？": "Did you hear the difference suggested for this word?",
   "音素分析已暂停 · 请在「文本工具」核对转写和辅助文本": "Phoneme analysis paused · Check both texts in Text tools",
   "先回听原音。识别有误时按实际读法修正识别文字；辅助文本有误时修正辅助文本。不要把实际漏读的词补进转写。": "Listen first. Correct the transcript to what was actually said, or fix the reference if it is wrong. Do not insert unspoken words into the transcript.",
   "试听辅助示范整段": "Play the full second reference",

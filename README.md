@@ -73,6 +73,8 @@ Check the transcript before generating a reference. Choose one of 28 English voi
 
 Detailed selection evidence and HTML reports show relative pitch, energy, phrase rhythm and experimental phone comparisons. Local substitutions can show both readings; without a supplied text, the expected phones come from ASR. These are not automatic diagnoses. See [evaluation](docs/acceptance.md#speech-evidence-audit).
 
+New references show model margin differences for identical phone sequences and flag edits shared with the reference. These are not scores. In single-word details, use **Save listening feedback** to note a perceived difference or clear a response. Feedback stays in the local history database, outside exported reports and scoring, and is invalidated on record deletion or evidence changes. See [phone experiments](docs/acceptance.md#phone-level-development-experiments).
+
 ## License
 
 GPL-3.0-or-later. Dependencies and data retain their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The package is not published to PyPI. See [CONTRIBUTING.md](CONTRIBUTING.md) for contributions and [SECURITY.md](SECURITY.md) for security reports.

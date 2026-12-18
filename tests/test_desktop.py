@@ -181,3 +181,38 @@ def test_text_mismatch_shows_recovery_action_without_changing_original(monkeypat
             assert words in window.status.text() and words in phone_html(result)
             assert result['original_transcript'] == original
             window.close()
+
+
+def test_listening_feedback_saved_locally_from_selection(monkeypatch, tmp_path):
+    import json
+    from pathlib import Path
+    from PySide6.QtWidgets import QComboBox, QDialog, QPushButton
+    from ptecoach.i18n import using_language
+    from ptecoach.ui import MainWindow
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setenv('PTECOACH_HOME', str(tmp_path))
+    result = json.loads((Path(__file__).parent / 'fixtures/analysis.json').read_text('utf8'))
+    result['recording_fingerprint'] = 'user-a'
+    result['phonemes'] = [dict(word_index=3, word=result['words'][3]['text'], start=0, end=1,
+        observed='s', expected=['θ'], reference_accent='en-us', phone_spans=[], supported_distance=1.,
+        feature_distance=1., decoded=['s'], candidate=False,
+        edits=[dict(operation='substitution', position=0, expected='θ', observed='s')])]
+    with using_language('en'):
+        window = MainWindow()
+        window.auto_enhance = lambda _: None
+        window.store.save(result)
+        window.render_result(result)
+        window.select_word(3)
+        actions = []
+        def dialog(d):
+            choices = next(c for c in d.findChildren(QComboBox) if c.findData('heard') >= 0)
+            actions.append(choices.currentData())
+            choices.setCurrentIndex(choices.findData('heard'))
+            next(b for b in d.findChildren(QPushButton) if b.text() == 'Save listening feedback').click()
+            return QDialog.Accepted
+        monkeypatch.setattr(QDialog, 'exec', dialog)
+        window.show_selection_evidence()
+        window.show_selection_evidence()
+        assert actions == [None, 'heard']
+        assert window.store.get(result['id']) == result
+        window.close()

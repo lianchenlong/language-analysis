@@ -78,3 +78,29 @@ python scripts/public_speech_audit.py fresh.jsonl --corpus /path/to/speechocean7
 
 需同时有 `train`、`dev`、`test`，同一录音不可重复。脚本按可靠词界计算平均绝对误差，并用产品同一套比较函数测试时长比及停顿差；没有人工词界不估算误差。音高、能量和重读核占比仍仅展示测量。
 `paired_at_defaults` 只对带辅助示范且有明确人工标签的同一批位置比较单示范与双示范。未标、无法判断和无预测时的精确率不得当作正确；没有产生提示就不能验证提示精度。
+
+## 音素级开发实验
+
+以下脚本只在显式运行时处理本地语料。不要把语料、缓存、复核片段或个人历史提交到仓库。准备 [SpeechOcean762](https://www.openslr.org/101/)、作者的[详细分数](https://github.com/jimbozhang/speechocean762/blob/main/resource/scores.json) 和 [LibriSpeech dev-clean](https://www.openslr.org/12/)。前者由 Zhang 等发布，后者由 Panayotov 等发布，均按 CC BY 4.0 提供。LibriSpeech 是英语朗读对照，并非逐个验证的母语说话人或无误读金标准。
+
+在已具备应用依赖、模型、词典和英语句法资源的环境中运行。`--asr` 只附加能按词序精确匹配的 Whisper 概率；所有路径均用已知文本定位，不是端到端纠错。缓存按录音独立写入，重跑复用；更换模型、语料或分析版本时使用新目录。`--scores` 会校验词序、ARPAbet 及分数；无详细标注时不能验证具体替换类型。
+
+```sh
+python scripts/public_phone_cache.py ocean /data/speechocean762 output/phones --scores /data/scores.json --asr
+python scripts/public_phone_cache.py libri /data/LibriSpeech/dev-clean output/phones --limit 4 --asr
+python scripts/public_phone_cache.py kokoro-af_heart /data/speechocean762 output/phones --cpu
+```
+
+默认只取官方 train 的成人，固定种子 762 后按说话人分为训练与开发。另用 `--split test` 只将官方 test 缓存到 `frozen`。训练和复核脚本不读取该分区；过去试验中查看过的测试说话人不能再次作为新盲测。音素严格一对一映射，整词失败保留弃判行；插音归入相邻空隙，不挪用人工分数。原始音素分、具体误读类型与模型输出分开。缺失 Whisper 概率不是 0 置信度。
+
+拟合另需 scikit-learn、SciPy 及 threadpoolctl，建议用独立的实验环境；本地验证组合为 Python 3.12、NumPy 2.2.6、SciPy 1.15.3、scikit-learn 1.7.2、threadpoolctl 3.6.0，不改变应用安装依赖。实验输出目录必须不存在。复核脚本会生成含音频的离线 HTML，不要将页面误当成只含文字的报告。
+
+```sh
+python scripts/public_phone_experiment.py output/phones output/experiment --voice kokoro-af_heart
+python scripts/public_phone_review.py output/experiment/acoustic.jsonl /data/speechocean762 output/phone-review
+python scripts/public_phone_review.py output/phone-review/manifest.json --feedback phone-reviews.json
+```
+
+- 只在训练说话人上做五折分组交叉验证，用折外预测拟合 sigmoid 校准，再在开发组比较不加对照、加真人对照、再加同句合成差值。人工单音素分低于 1 是代理标签，不等于某一具体替换成立。报告同时给出可用位置内和全部阳性上的召回率。对照的解码分歧率不等于误报率。CMU 多读音、常用弱读、元音间闪音及辅音群中 t/d 省略只作变体敏感性特征，不修改词界或人工标签。
+- 固定概率阈值 0.5，不搜索测试集。分类别统计只作准入筛查；开发组 Wilson 下界达 90% 且至少三位说话人触发也不自动上线。类别可重叠。`exact_edit_support` 单列具体类型支持，未知和近似标签不算已证实。复核优先选分类器误报，数量不足则单列人工满分而解码不同的原始样例，最多 100 条，每个词位置一次。
+- 累积实验按说话人、期望音素和录音去重，取每段首个合格位置。每类编辑至少来自 3 段录音且对照有 30 个机会；以平滑对照率为 Beta 先验均值，强度 10。超过对照率的后验概率大于 95% 只说明模型反复分歧。每人至多取 3 项，以至少 2 段独立人工标注明确支持相同编辑为命中，分母同时报告固定槽位和实际展示数。证据不足不代表读对。只在有说话人 ID 的离线实验运行，不把本机多人的录音合并为一个用户。

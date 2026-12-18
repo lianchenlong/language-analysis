@@ -30,10 +30,12 @@ def compare_reference(user, reference, *, duration_ratio=1.6, pause_delta=.2):
         return output
     output["reliable_coverage"] = len(output["pairs"]) / len(user["words"])
     output["prosody"] = paired_prosody(user, reference, output["pairs"])
+    output["phone_contrasts"] = phone_contrasts(user, reference, output["pairs"])
     add_group_rhythm(user, reference, output)
     secondary = reference.get("cross_check")
     if secondary is not None:
         check = _compare(user, secondary, duration_ratio, pause_delta)
+        output["secondary_contrasts"] = phone_contrasts(user, secondary, check["pairs"])
         output["cross_check"] = {"voice": secondary.get("provenance", {}).get("voice"),
                                  "reliable_pairs": len(check["pairs"]), "usable": check["usable"]}
         # The second reading can veto a cue, never change the main mapping.
@@ -53,6 +55,22 @@ def compare_reference(user, reference, *, duration_ratio=1.6, pause_delta=.2):
             else:
                 del output["annotations"][index]
     return output
+
+
+def phone_contrasts(user, reference, pairs):
+    from .phone_evidence import paired_margins
+    def evidence(record):
+        return {p['word_index']: p for p in record.get('phonemes', [])
+                if p.get('word_index') is not None and not p.get('alternative')}
+    left, right = evidence(user), evidence(reference)
+    out = {}
+    for pair in pairs:
+        i, j = pair['user_index'], pair['reference_index']
+        if i in left and j in right:
+            values = paired_margins(left[i], right[j])
+            if values:
+                out[str(i)] = values
+    return out
 
 
 def add_group_rhythm(user, reference, comparison):

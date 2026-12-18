@@ -107,12 +107,9 @@ def prepare(progress=lambda *args: None, source=None):
         name:sha for name,(sha,_) in FILES.items()}}, indent=2), "utf8")
 
 
-def synthesize(text, voice="af_heart", progress=lambda *args: None, *, words=None):
+def load_engine():
     if not ready(full=True):
         raise ValueError("请先点击「准备神经语音模型」，之后可完全离线生成。")
-    if voice not in VOICES or not text.strip() or len(text) > 12000:
-        raise ValueError("请选择可用声音，并使用 1–12000 字符的英文文本。")
-    import numpy as np
     import onnxruntime as ort
     import espeakng_loader
     from kokoro_onnx import Kokoro
@@ -125,9 +122,17 @@ def synthesize(text, voice="af_heart", progress=lambda *args: None, *, words=Non
     root = models_dir() / "neural_voice"
     session = ort.InferenceSession(str(root / "kokoro-v1.0.onnx"), sess_options=options,
                                    providers=["CPUExecutionProvider"])
-    engine = Kokoro.from_session(session, str(root / "voices-v1.0.bin"),
+    return Kokoro.from_session(session, str(root / "voices-v1.0.bin"),
         espeak_config=EspeakConfig(lib_path=espeakng_loader.get_library_path(),
                                   data_path=dictionary_path))
+
+
+def synthesize(text, voice="af_heart", progress=lambda *args: None, *, words=None, engine=None):
+    if engine is None:
+        engine = load_engine()
+    if voice not in VOICES or not text.strip() or len(text) > 12000:
+        raise ValueError("请选择可用声音，并使用 1–12000 字符的英文文本。")
+    import numpy as np
     progress("生成神经语音示范", VOICES[voice][0] + " · 本地 CPU", None)
     samples, rate, segments = render(engine, words or text.split(), voice)
     folder = data_dir() / "reference_recordings"

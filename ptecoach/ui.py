@@ -1100,7 +1100,29 @@ class MainWindow(SessionWindow):
         index = self.selected_word if self.selected_words[0] == self.selected_words[1] else (
             self.inspection_issue.get("word_index") if self.inspection_issue else None)
         self.browser_dialog(tr('选区依据与练法'), inspection_html(self.result,self.active_assignment,index,
-            self.inspection_issue,self.inspection_boundary,detailed=True))
+            self.inspection_issue,self.inspection_boundary,detailed=True),
+            review_index=index if not self.inspection_boundary else None)
+
+    def listening_controls(self, layout, index):
+        from .store import review_key
+        record = self.result
+        if self.is_busy() or not review_key(record, index):
+            return
+        choices = QComboBox()
+        for value, name in [(None, tr('未标注 / 撤销')), ('heard', tr('听到了差异')),
+                            ('not_heard', tr('未听出差异')), ('unsure', tr('无法判断'))]:
+            choices.addItem(name, value)
+        choices.setCurrentIndex(max(0, choices.findData(self.store.listening_answer(record, index))))
+        note = label(tr('只记录这个词的回听感受，不是发音判定。仅存本机，不随报告导出。'), "muted")
+        def save():
+            saved = self.store.set_listening_answer(record, index, choices.currentData())
+            note.setText(tr('已更新本机回听记录。') if saved else tr('录音或证据已更改，请重新选择。'))
+        row = QHBoxLayout()
+        row.addWidget(label(tr('回听这个词时，是否听到了模型所示的差异？')))
+        row.addWidget(choices)
+        row.addWidget(button(tr('听后确认'), save))
+        layout.addLayout(row)
+        layout.addWidget(note)
 
     def set_intentional_focus(self, enabled):
         if not self.result or self.selected_word is None or self.is_busy():
@@ -1809,7 +1831,7 @@ class MainWindow(SessionWindow):
             return True
         return False
 
-    def browser_dialog(self, title, html):
+    def browser_dialog(self, title, html, *, review_index=None):
         dialog = QDialog(self)
         dialog.setWindowTitle(title)
         dialog.resize(950, 680)
@@ -1822,6 +1844,8 @@ class MainWindow(SessionWindow):
         browser.anchorClicked.connect(follow)
         layout.addWidget(browser)
         browser.setHtml(html)
+        if review_index is not None:
+            self.listening_controls(layout, review_index)
         layout.addWidget(button(tr('关闭'), dialog.accept))
         dialog.exec()
 

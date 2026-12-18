@@ -91,3 +91,22 @@ Optional `--reviews reviews.jsonl`: independently adjudicate audio without viewi
 ```json
 {"result":"a.json","fingerprint":"...","speaker":"s1","fold":"dev","labels":[{"index":0,"word":"We","bounds":[0.14,0.42],"reference_duration":false,"reference_pause":null}]}
 ```
+
+## Phone-level development experiments
+
+Use local [SpeechOcean762](https://www.openslr.org/101/) (Zhang et al., CC BY 4.0), matching [detailed annotations](https://github.com/jimbozhang/speechocean762/blob/main/resource/scores.json) and [LibriSpeech dev-clean](https://www.openslr.org/12/) (Panayotov et al., CC BY 4.0). The latter is a read-speech comparison, not a verified error-free native reference. Prepare application resources first. Keep generated caches and audio outside version control.
+
+```sh
+python scripts/public_phone_cache.py ocean /data/speechocean762 output/phones --scores /data/scores.json --asr
+python scripts/public_phone_cache.py libri /data/LibriSpeech/dev-clean output/phones --limit 4 --asr
+python scripts/public_phone_cache.py kokoro-af_heart /data/speechocean762 output/phones --cpu
+python scripts/public_phone_experiment.py output/phones output/experiment --voice kokoro-af_heart
+python scripts/public_phone_review.py output/experiment/acoustic.jsonl /data/speechocean762 output/phone-review
+python scripts/public_phone_review.py output/phone-review/manifest.json --feedback phone-reviews.json
+```
+
+Cache extraction uses known text and optional exact-occurrence Whisper probabilities. Mapping failures abstain for the whole word; insertions occupy gaps. `--split test` writes a frozen cache excluded from fitting and review. Previously inspected speakers cannot constitute new holdout evidence. Use fresh experiment and review directories. For fitting only, install compatible SciPy, scikit-learn and threadpoolctl in an isolated environment (tested with NumPy 2.2.6, SciPy 1.15.3, scikit-learn 1.7.2 and threadpoolctl 3.6.0).
+
+Five speaker-grouped folds provide out-of-fold logits for sigmoid calibration. Report performance on separate development speakers, both with and without reference features. Scores below 1 are proxy positives, not evidence of a particular substitution. Categories overlap and are disabled regardless of development results. No test threshold search. Review cases separate classifier false positives from raw decoder discrepancies; HTML contains audio.
+
+The offline repetition audit uses the first eligible occurrence per recording per expected phone, a control-rate Beta prior of strength 10 and at least three recordings with the same edit. A posterior above 95% measures repeated decoder divergence, not user error. Top-three support requires explicit corresponding annotations on two separate recordings. No automatic grouping of personal recordings or diagnosis.

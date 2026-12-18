@@ -65,10 +65,11 @@ def detect_speech(samples):
     return regions
 
 
-def transcribe(samples, progress, force_cpu=False):
+def transcribe(samples, progress, force_cpu=False, *, resources=None):
     from faster_whisper import WhisperModel
     import ctranslate2
-    setup_dlls()
+    if not resources or "whisper" not in resources:
+        setup_dlls()
     if not model_status("whisper"):
         raise ValueError("转写模型尚未准备。")
     device = "cuda" if not force_cpu and ctranslate2.get_cuda_device_count() else "cpu"
@@ -77,9 +78,14 @@ def transcribe(samples, progress, force_cpu=False):
         model = None
         try:
             progress("英语转写", f"{device.upper()} · large-v3", None)
-            model = WhisperModel(str(models_dir() / "whisper"), device=device,
-                                 compute_type="int8_float16" if device == "cuda" else "int8",
-                                 cpu_threads=min(12, os.cpu_count() or 4), local_files_only=True)
+            if resources is not None and resources.get("whisper_device") == device:
+                model = resources["whisper"]
+            else:
+                model = WhisperModel(str(models_dir() / "whisper"), device=device,
+                                     compute_type="int8_float16" if device == "cuda" else "int8",
+                                     cpu_threads=min(12, os.cpu_count() or 4), local_files_only=True)
+                if resources is not None:
+                    resources.update(whisper=model, whisper_device=device)
             segments, info = model.transcribe(samples, language="en", word_timestamps=True,
                                              vad_filter=False, condition_on_previous_text=False,
                                              beam_size=5, temperature=0)
@@ -103,10 +109,11 @@ def transcribe(samples, progress, force_cpu=False):
                 raise
         finally:
             del model
-            gc.collect()
-            import torch
-            if torch.cuda.is_available():
-                torch.cuda.empty_cache()
+            if resources is None:
+                gc.collect()
+                import torch
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
 
 
 def ctc_align(log_probs, tokens, blank):
@@ -236,7 +243,7 @@ def setup_espeak():
     return dictionary_path
 
 
-def phoneme_evidence(samples, words, progress, force_cpu=False):
+def phoneme_evidence(samples, words, progress, force_cpu=False, *, resources=None):
     import torch
     from transformers import Wav2Vec2ForCTC, Wav2Vec2FeatureExtractor
     from phonemizer.backend import EspeakBackend
@@ -245,21 +252,25 @@ def phoneme_evidence(samples, words, progress, force_cpu=False):
 
     if not model_status("phoneme"):
         raise ValueError("音素模型尚未准备。")
-    setup_espeak()
     root = models_dir() / "phoneme"
     vocab = json.loads((root / "vocab.json").read_text("utf-8"))
-    from .phone_evidence import (margin, phone_edits, supported_distance,
+    from .phone_evidence import (segment_stats, phone_edits, supported_distance,
                                  MAX_GROUP_SECONDS, MAX_GROUP_WORDS)
     inverse = {v: k for k, v in vocab.items()}
-    backends = [EspeakBackend(language, preserve_punctuation=False, with_stress=False)
-                for language in ("en-us", "en-gb")]
-    stress_backends = [EspeakBackend(language, preserve_punctuation=False, with_stress=True)
-                       for language in ("en-us", "en-gb")]
     separator = Separator(phone=" ", word=" | ", syllable="")
     torch.set_num_threads(min(8, os.cpu_count() or 4))
     device = "cuda" if not force_cpu and torch.cuda.is_available() else "cpu"
-    extractor = Wav2Vec2FeatureExtractor.from_pretrained(str(root), local_files_only=True)
-    model = Wav2Vec2ForCTC.from_pretrained(str(root), local_files_only=True).eval()
+    if resources is not None and "phoneme" in resources:
+        extractor, model, backends, stress_backends = resources["phoneme"]
+    else:
+        setup_espeak()
+        backends, stress_backends = [
+            [EspeakBackend(lang, preserve_punctuation=False, with_stress=stress) for lang in ("en-us", "en-gb")]
+            for stress in (False, True)]
+        extractor = Wav2Vec2FeatureExtractor.from_pretrained(str(root), local_files_only=True)
+        model = Wav2Vec2ForCTC.from_pretrained(str(root), local_files_only=True).eval()
+        if resources is not None:
+            resources["phoneme"] = extractor, model, backends, stress_backends
     try:
         model = model.to(device)
     except RuntimeError:
@@ -393,12 +404,14 @@ def phoneme_evidence(samples, words, progress, force_cpu=False):
                     spike_a, spike_b = bounds[p]
                     confidence = float(np.exp(np.max(logits[spike_a:spike_b, vocab[token]])))
                     label = stress_tokens[p] if stress_matches else token
+                    gap, posterior, rival = segment_stats(logits[a:b], vocab[token], phones_only)
                     phone_spans.append({
                         "phone": token, "stress": 1 if "ˈ" in label else 2 if "ˌ" in label else 0,
                         "start": round(max(start, center_a - stride / SAMPLE_RATE / 2), 4),
                         "end": round(min(end, center_b + stride / SAMPLE_RATE / 2), 4),
                         "confidence": round(confidence, 4),
-                        "log_margin": margin(logits[a:b], vocab[token], phones_only),
+                        "log_margin": gap, "mean_log_posterior": posterior,
+                        "competitor": inverse.get(rival), "frames": b-a,
                         "segmentation": "blank-normalized monotonic acoustic path; CTC-anchored",
                     })
                 result.append({
@@ -418,7 +431,8 @@ def phoneme_evidence(samples, words, progress, force_cpu=False):
                 })
         progress("音素证据", f"片段 {number + 1}/{len(groups)} · {device.upper()}", (number + 1) / max(len(groups), 1))
     del model
-    gc.collect()
-    if torch.cuda.is_available():
-        torch.cuda.empty_cache()
+    if resources is None:
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
     return result, device

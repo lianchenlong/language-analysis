@@ -19,6 +19,17 @@ def asset_dir():
     return Path(__file__).resolve().parent / "assets"
 
 
+def phone_symbols(phones):
+    """Keep token boundaries for offline comparisons, including weak vowels."""
+    for phone in phones:
+        if phone == "AH0":
+            yield "ə"
+        elif phone == "ER0":
+            yield "ɚ"
+        else:
+            yield ARPABET.get(phone.rstrip("012"), phone.rstrip("012"))
+
+
 def to_ipa(phones):
     vowels = [i for i, p in enumerate(phones) if p[-1:] in ("0", "1", "2")]
     # Maximal onset on common English clusters; retain explicit lexical stress
@@ -42,15 +53,7 @@ def to_ipa(phones):
         if phones[vowel].endswith(("1", "2")):
             marks[onset] = "ˈ" if phones[vowel].endswith("1") else "ˌ"
         previous = vowel
-    result = []
-    for index, phone in enumerate(phones):
-        symbol = ARPABET.get(phone.rstrip("012"), phone.rstrip("012"))
-        if phone == "AH0":
-            symbol = "ə"
-        elif phone == "ER0":
-            symbol = "ɚ"
-        result.append(marks.get(index, "") + symbol)
-    return "".join(result)
+    return "".join(marks.get(i, "") + symbol for i, symbol in enumerate(phone_symbols(phones)))
 
 
 def lookup(text):

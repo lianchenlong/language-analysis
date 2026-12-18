@@ -12,6 +12,7 @@ _ZH = """
 <li>能量：40 ms 窗口 RMS 换算为 dBFS，不是声压级。</li>
 <li>频谱：40 ms Hann 窗、1024 点 FFT，相对该录音谱峰值。不能据亮度比较不同设备的绝对音量。</li></ul>
 <h3>示范对比</h3>
+<p>同词位置、双方词界可靠且整词音素序列相同时，列出你的音素对数差减去示范值。相同替换或缺失也出现在示范中时单独标注；没有共同分歧不代表用户读错。主、辅助示范分开显示，不挑选最有利的音素。</p>
 <p>生成示范直接使用核对后的文本，按合成片段采样数限制字符对齐，不重复识别；拼接点不比较停顿。导入示范仍转写。
 辅助口音只能撤回未共同支持的时长和停顿提示。逐词表用可靠配对词的中位数归一，峰位按词内时间比例，音高走向比较末段与首段各三分之一。</p>
 <p>原音与示范使用同词序映射。对比模式只调整图形时间坐标，不改变声音或真实时长。
@@ -44,6 +45,7 @@ Original audio and ASR are preserved. Word boundaries are estimates; low-confide
 <li>Energy: 40 ms RMS in dBFS, not sound-pressure level.</li><li>Spectrum: 40 ms Hann window, 1024-point FFT, relative to the recording spectral peak.
 Brightness does not compare absolute loudness across devices.</li></ul>
 <h3>Reference comparison</h3>
+<p>Per-phone differences subtract the reference log margin at the same occurrence, requiring reliable word boundaries and identical phone sequences. Shared substitutions or deletions are noted separately. An unshared edit does not establish a learner error. Primary and secondary references remain separate.</p>
 <p>Generated speech uses known words and sample-bounded segments, not ASR. Joins are excluded from pause comparisons.
 Imported audio still uses ASR. A second accent can only veto duration and pause cues. Tables use paired-word medians,
 within-word peak position and pitch movement from the first to the last third.</p>
