@@ -149,12 +149,20 @@ def build_word_timing(result):
             row["boundary_source"] = "原文" if index in boundaries else "转写推测 / 录音末尾"
         elif index in boundaries:
             row["boundary_source"] = "原文"
-        f0 = [p["hz"] for p in acoustic.get("pitch", []) if p["hz"] is not None and start <= p["t"] <= end]
+        voiced = [p for p in acoustic.get("pitch", []) if p["hz"] and start <= p["t"] <= end]
+        f0 = [p["hz"] for p in voiced]
         energy = [p["dbfs"] for p in acoustic.get("energy", []) if start <= p["t"] <= end]
         if f0:
             row["f0_median"] = round(statistics.median(f0), 1)
         if len(f0) >= 3:
             row["f0_range_semitones"] = round(float(12 * np.log2(np.percentile(f0, 90) / np.percentile(f0, 10))), 2)
+            if max(f0) > min(f0) and f0.count(max(f0)) == 1:
+                peak = voiced[f0.index(max(f0))]["t"]
+                row["f0_peak_fraction"] = round((peak-start)/(end-start), 3)
+            early = [p["hz"] for p in voiced if p["t"] <= start+(end-start)/3]
+            late = [p["hz"] for p in voiced if p["t"] >= end-(end-start)/3]
+            if early and late:
+                row["f0_movement_st"] = round(12 * math.log2(statistics.median(late)/statistics.median(early)), 2)
         if energy:
             row["energy_dbfs"] = round(statistics.median(energy), 1)
         rows.append(row)

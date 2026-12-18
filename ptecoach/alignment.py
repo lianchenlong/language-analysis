@@ -68,11 +68,11 @@ def frame_geometry(config):
     return field, stride
 
 
-def force_align(samples, words, progress=lambda *a: None, force_cpu=False):
+def force_align(samples, words, progress=lambda *a: None, force_cpu=False, *, segments=None):
     import torch
     from transformers import Wav2Vec2FeatureExtractor, Wav2Vec2ForCTC, Wav2Vec2Config
     output = [dict(index=i, text=w["text"], start=w.get("start"), end=w.get("end"),
-                   method="asr_fallback", confidence=None, status="未完成声学对齐")
+                   method="unavailable" if segments else "asr_fallback", confidence=None, status="未完成声学对齐")
               for i, w in enumerate(words)]
     meta = {"revision": REVISION, "model": MODELS["aligner"]["revision"], "aligned": 0,
             "total": len(words), "warnings": [], "status": "complete"}
@@ -83,7 +83,7 @@ def force_align(samples, words, progress=lambda *a: None, force_cpu=False):
     # only; actual returned boundaries must still come from acoustic evidence.
     duration = len(samples) / SAMPLE_RATE
     i = 0
-    while i < len(words):
+    while not segments and i < len(words):
         if words[i].get("start") is not None and words[i].get("end") is not None:
             i += 1
             continue
@@ -96,7 +96,7 @@ def force_align(samples, words, progress=lambda *a: None, force_cpu=False):
             words[j]["start"] = left + (right - left) * (j - first) / (i - first)
             words[j]["end"] = left + (right - left) * (j - first + 1) / (i - first)
     if not model_status("aligner"):
-        meta.update(status="unavailable", warnings=["对齐模型未准备，保留原转写时间估计。"])
+        meta.update(status="unavailable", warnings=["未完成声学对齐" if segments else "对齐模型未准备，保留原转写时间估计。"])
         return output, meta
     root = models_dir() / "aligner"
     vocab = json.loads((root / "vocab.json").read_text("utf8"))
@@ -116,18 +116,41 @@ def force_align(samples, words, progress=lambda *a: None, force_cpu=False):
         meta["warnings"].append("对齐模型加载 GPU 失败，使用 CPU。")
     field, stride = frame_geometry(model.config)
     blank = model.config.pad_token_id
-    groups=alignment_groups(words)
-    for group_number, indices in enumerate(groups):
-        first, last = indices[0], indices[-1]
-        # Bound chunks at gaps between neighboring ASR words, with context.
-        left = max(0, words[first]["start"] - .4)
-        right = min(duration, words[last]["end"] + .4)
-        # Neighboring chunks must not both consume the same acoustic words.
-        if first and words[first-1].get("end") is not None:
-            left=max(left,(words[first-1]["end"]+words[first]["start"])/2)
-        if last+1<len(words) and words[last+1].get("start") is not None:
-            right=min(right,(words[last]["end"]+words[last+1]["start"])/2)
-        clip = samples[int(left * SAMPLE_RATE):int(right * SAMPLE_RATE)]
+    # A synthesis boundary is a hard limit, not a guessed word timestamp.
+    if segments:
+        groups = []
+        previous_stop, previous_end = 0, 0.
+        for segment in segments:
+            first, stop = segment["first"], segment["stop"]
+            left, right = segment["start"], min(duration, segment["end"])
+            if not (previous_stop == first < stop <= len(words) and previous_end <= left < right):
+                raise ValueError("Invalid synthesis segment")
+            previous_stop, previous_end = stop, right
+            if right-left > 30:
+                meta["warnings"].append("合成片段过长，跳过逐词对齐。")
+                continue
+            indices = [i for i in range(first, stop) if spoken_form(words[i]["text"])]
+            if indices:
+                groups.append((indices, left, right))
+        if previous_stop != len(words):
+            raise ValueError("Incomplete synthesis segments")
+    else:
+        groups = [(indices, None, None) for indices in alignment_groups(words)]
+    for group_number, (indices, segment_start, segment_end) in enumerate(groups):
+        if segment_start is not None:
+            left, right = segment_start, segment_end
+            clip = samples[round(left * SAMPLE_RATE):round(right * SAMPLE_RATE)]
+        else:
+            first, last = indices[0], indices[-1]
+            # Bound chunks at gaps between neighboring ASR words, with context.
+            left = max(0, words[first]["start"] - .4)
+            right = min(duration, words[last]["end"] + .4)
+            # Neighboring chunks must not both consume the same acoustic words.
+            if first and words[first-1].get("end") is not None:
+                left=max(left,(words[first-1]["end"]+words[first]["start"])/2)
+            if last+1<len(words) and words[last+1].get("start") is not None:
+                right=min(right,(words[last]["end"]+words[last+1]["start"])/2)
+            clip = samples[int(left * SAMPLE_RATE):int(right * SAMPLE_RATE)]
         forms, tokens, ownership = [], [], []
         for idx in indices:
             form = spoken_form(words[idx]["text"]).replace(" ", "|")
@@ -205,7 +228,8 @@ def force_align(samples, words, progress=lambda *a: None, force_cpu=False):
 def apply_alignment(result, samples, progress=lambda *a: None, force_cpu=False):
     result = copy.deepcopy(result)
     try:
-        result["aligned_words"], result["alignment"] = force_align(samples, result["words"], progress, force_cpu)
+        result["aligned_words"], result["alignment"] = force_align(
+            samples, result["words"], progress, force_cpu, segments=result.get("synthesis_segments"))
     except Exception as error:
         result["alignment"] = {"revision": REVISION, "status": "unavailable", "warnings": [str(error)],
                                "aligned": 0, "total": len(result["words"])}

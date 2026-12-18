@@ -131,3 +131,53 @@ def test_language_switch_preserves_record_selection_zoom_and_draft(monkeypatch, 
         assert window.tools_button.text() == "更多"
         assert window.result == before
         window.close()
+
+
+def test_grouped_reference_voices_and_optional_accent_check(monkeypatch, tmp_path):
+    import json
+    from pathlib import Path
+    from PySide6.QtWidgets import QComboBox,QCheckBox,QDialog
+    from ptecoach import neural_voice
+    from ptecoach.ui import MainWindow
+    app=QApplication.instance() or QApplication([])
+    monkeypatch.setenv('PTECOACH_HOME',str(tmp_path))
+    monkeypatch.setattr(neural_voice,'ready',lambda:True)
+    window=MainWindow()
+    window.auto_enhance=lambda _:None
+    result=json.loads((Path(__file__).parent/'fixtures/analysis.json').read_text('utf8'))
+    window.render_result(result)
+    jobs=[]
+    monkeypatch.setattr(window,'start_job',jobs.append)
+    def dialog(d):
+        group, voices=d.findChildren(QComboBox)
+        assert voices.currentData()=='af_heart'
+        assert not d.findChild(QCheckBox).isChecked()
+        group.setCurrentIndex(3)
+        assert voices.currentData()=='bm_daniel'
+        d.findChild(QCheckBox).setChecked(True)
+        return QDialog.Accepted
+    monkeypatch.setattr(QDialog,'exec',dialog)
+    window.generate_speech_reference()
+    assert jobs[0]['cross_check'] and jobs[0]['voice']=='bm_daniel'
+    window.close()
+
+
+def test_text_mismatch_shows_recovery_action_without_changing_original(monkeypatch, tmp_path):
+    import json
+    from pathlib import Path
+    from ptecoach.i18n import using_language
+    from ptecoach.ui import MainWindow
+    from ptecoach.evidence_view import phone_html
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setenv('PTECOACH_HOME', str(tmp_path))
+    result = json.loads((Path(__file__).parent / 'fixtures/analysis.json').read_text('utf8'))
+    result['text_comparison'] = {'matched': False, 'differences': []}
+    original = result['original_transcript']
+    for language, words in [('zh-CN', '文本工具'), ('en', 'Text tools')]:
+        with using_language(language):
+            window = MainWindow()
+            window.auto_enhance = lambda _: None
+            window.render_result(result)
+            assert words in window.status.text() and words in phone_html(result)
+            assert result['original_transcript'] == original
+            window.close()

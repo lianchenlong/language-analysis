@@ -118,3 +118,11 @@ def test_clip_contains_exact_selected_samples(tmp_path, monkeypatch):
     assert (start, end) == (.2, .6)
     with pytest.raises(ValueError):
         extract_clip(source, .6, .2)
+
+
+def test_join_is_not_a_measured_pause_for_comparison():
+    result = fixture('The young children are happy.',0,.7)
+    result['synthesis_segments']=[dict(first=0,stop=1,start=0,end=.65),dict(first=1,stop=5,start=1.2,end=3.)]
+    report,issues = analyze_phrasing(result)
+    assert not issues and report['boundaries'][0]['kind']=='synthesis_join'
+    assert report['boundaries'][0]['aligned'] is False

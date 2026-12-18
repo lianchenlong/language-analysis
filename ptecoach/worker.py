@@ -11,6 +11,43 @@ def progress(stage, detail="", fraction=None):
     emit({"event": "progress", "stage": stage, "detail": detail, "fraction": fraction})
 
 
+def compact_check(other):
+    # Keep the second recording for playback, without duplicating plots in history.
+    check = {key: other[key] for key in (
+        "audio", "words", "word_timing", "synthesis_segments", "target_signature", "provenance",
+        "alignment", "status", "reference", "text_source", "regions") if key in other}
+    check["phrasing"] = {"boundaries": other.get("phrasing", {}).get("boundaries", [])}
+    return check
+
+
+def make_reference(parent, request):
+    from .analysis import analyze
+    from .reference_audio import text_signature
+    words = [w["text"] for w in parent["words"]]
+    text = " ".join(words)
+    signature = text_signature(parent)
+    cpu = request.get("cpu", False)
+    if not request.get("synthetic"):
+        result = analyze(request["source"], text, progress, cpu)
+        result.update(target_signature=signature, provenance={"kind": "imported", "label": "用户导入示范"})
+        return result
+    if request.get("voice_engine", "neural") != "neural":
+        raise ValueError("仅支持离线神经示范；旧系统声音已移除。")
+    from .neural_voice import synthesize
+
+    def generate(voice):
+        path, info = synthesize(text, voice, progress, words=words)
+        ref = analyze(str(path), text, progress, cpu, known_words=words, segments=info.pop("segments"))
+        ref.update(target_signature=signature, provenance={"kind": "synthetic", "label": "离线神经示范", **info})
+        return ref
+
+    result = generate(request.get("voice", "af_heart"))
+    if request.get("cross_check"):
+        other = generate("bf_emma" if result["provenance"]["culture"] == "en-us" else "af_heart")
+        result["cross_check"] = compact_check(other)
+    return result
+
+
 def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -73,10 +110,20 @@ def main():
                     ref_samples,_=decode(path)
                     reference=apply_alignment(reference,ref_samples,progress,request.get("cpu",False))
                     result["speech_reference"]=enrich(reference,ref_samples)
+                    check = result["speech_reference"].get("cross_check")
+                    if check:
+                        other_path = check.get("audio", {}).get("playback_path", "")
+                        if other_path and Path(other_path).is_file():
+                            other_samples, _ = decode(other_path)
+                            check = apply_alignment(check, other_samples, progress, request.get("cpu", False))
+                            check = compact_check(enrich(check, other_samples))
+                            result["speech_reference"]["cross_check"] = check
+                        else:
+                            check["word_timing"] = []
+                            check["phrasing"] = {"boundaries": []}
             store.save(result)
             emit({"event": "result", "result": result})
         elif action == "speech_reference":
-            from .analysis import analyze
             from .reference_audio import text_signature, compare_reference
             from .store import Store
             store = Store()
@@ -84,24 +131,12 @@ def main():
             if parent is None or not parent.get("words"):
                 raise ValueError("请先分析你的录音，再添加同文本示范。")
             signature = text_signature(parent)
-            text = " ".join(w["text"] for w in parent["words"])
-            if request.get("synthetic"):
-                engine = request.get("voice_engine", "neural")
-                if engine == "neural":
-                    from .neural_voice import synthesize as neural_synthesize
-                    source, voice = neural_synthesize(text, request.get("voice", "af_heart"), progress)
-                    provenance = {"kind": "synthetic", "label": "离线神经示范", **voice}
-                else:
-                    raise ValueError("仅支持离线神经示范；旧系统声音已移除。")
-            else:
-                source = request["source"]
-                provenance = {"kind": "imported", "label": "用户导入示范"}
-            reference = analyze(str(source), text, progress, request.get("cpu", False))
-            reference.update(target_signature=signature, provenance=provenance)
+            reference = make_reference(parent, request)
             comparison = compare_reference(parent, reference)
             # Re-read to avoid restoring stale user changes while inference ran.
             latest = store.get(parent["id"])
-            if latest is None or text_signature(latest) != signature:
+            if (latest is None or text_signature(latest) != signature or
+                    [w["text"] for w in parent["words"]] != [w["text"] for w in latest["words"]]):
                 raise ValueError("原记录或文本已改变，请重新添加示范。")
             latest["speech_reference"] = reference
             store.save(latest)

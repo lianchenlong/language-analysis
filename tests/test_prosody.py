@@ -147,3 +147,11 @@ def test_editor_pages_preserve_all_pasted_content():
         pages = text_pages(text)
         assert "".join(pages) == text
         assert all(len(p) <= 400 and p.count("\n") <= 9 for p in pages)
+
+
+def test_voiced_peak_and_movement_require_support_in_word():
+    result=recording()
+    result['acoustics']={'pitch':[dict(t=.31,hz=100),dict(t=.40,hz=240),dict(t=.49,hz=200),dict(t=.65,hz=110)]}
+    rows,_=build_word_timing(result)
+    assert rows[0]['f0_peak_fraction']==.5 and rows[0]['f0_movement_st']==12.
+    assert 'f0_peak_fraction' not in rows[1] and 'f0_movement_st' not in rows[1]

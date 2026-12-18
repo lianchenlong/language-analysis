@@ -2,6 +2,7 @@ import html
 import json
 from pathlib import Path
 from .i18n import language
+from .evidence_view import phone_html, comparison_html
 
 DISCLAIMER = "本报告用于回听与练习，不提供 PTE 评分。模型线索需结合原音核查。"
 METRICS = {
@@ -38,6 +39,7 @@ def report_html(result, interactive=False):
                              f"{esc(comparison_audio['status'])}</p>"
                              "<p>示范不是唯一正确读法；合成语音未作真人标准验收。时长筛选先折算整段语速，"
                              "音高/能量图以各自中位数归一化；对比视图按可靠词界映射显示时间，原音和真实测量不变。图形差异不直接判断发音对错。</p>")
+        reference_section += comparison_html(result, comparison_audio)
         for key, notes in comparison_audio["annotations"].items():
             reference_section += f"<p><b>{esc(result['words'][int(key)]['text'])}</b>：" + "；".join(esc(n["label"]) for n in notes) + "</p>"
     metrics = result.get("metrics", {})
@@ -68,7 +70,7 @@ def report_html(result, interactive=False):
     phonemes = "".join(
         f"<tr><td>{esc(p['word'])}</td><td>{esc(' / '.join(p['expected']))}</td>"
         f"<td>{esc(p['observed'])}</td><td>{p['start']:.2f}–{p['end']:.2f}s</td>"
-        f"<td>{'差异较大，需核查' if p['candidate'] else '不作正确性判断'}</td></tr>"
+        f"<td>{'差异较大，需核查' if p['candidate'] and 'supported_distance' not in p else '不作正确性判断'}</td></tr>"
         for p in result.get("phonemes", []))
     timing_rows = []
     for row in result.get("word_timing", []):
@@ -168,6 +170,7 @@ def report_html(result, interactive=False):
     <p>{esc(comparison.get('status', ''))}</p><ul>{differences}</ul>
     <h2>音素证据 · 待回听核查</h2><p>下表是模型观察，不是音素分数；自然连读、弱读和口音变体可能造成差异。</p>
     <table><tr><th>词</th><th>美 / 英参考音素</th><th>模型观察</th><th>位置</th><th>说明</th></tr>{phonemes}</table>
+    {phone_html(result)}
     <h2>全部观察与待核查线索</h2>{''.join(issues) or '<p>无更多线索。</p>'}
     <h2>能力与限制</h2><ul>{warnings}</ul>
     <p>独立对齐：{esc(alignment.get('status', '未运行'))}；

@@ -209,6 +209,8 @@ class MainWindow(SessionWindow):
         self.generate_reference_action = reference_menu.addAction(tr('生成神经示范…'), self.generate_speech_reference)
         self.import_reference_action = reference_menu.addAction(tr('导入同文本示范…'), self.import_speech_reference)
         self.reference_play_all_button = reference_menu.addAction(tr('试听示范整段'), lambda: self.play_reference_selection(whole=True))
+        self.check_play_button = reference_menu.addAction(tr('试听辅助示范整段'),
+                                                          lambda: self.play_reference_selection(whole=True, secondary=True))
         reference_menu.addSeparator()
         self.prepare_voice_action = reference_menu.addAction(tr('准备 / 校验神经语音模型'), self.prepare_neural_voice)
         self.remove_reference_action = reference_menu.addAction(tr('移除示范关联'), self.remove_speech_reference)
@@ -546,8 +548,13 @@ class MainWindow(SessionWindow):
         self.view_mode.setEnabled(has_result)
         if reference:
             provenance = reference.get("provenance",{})
+            check = self.reference_comparison.get("cross_check")
+            extra = tr('\n可靠词对：{0}/{1}', len(self.reference_comparison.get("pairs", [])), len(self.result["words"]))
+            if check:
+                extra += tr('\n辅助示范：{0} · 可靠词对 {1}', check["voice"], check["reliable_pairs"])
             self.reference_badge.setText(message(provenance.get("label",tr('示范'))) + " · " + message(self.reference_comparison.get("status","")))
             self.reference_badge.setToolTip(reference["audio"]["name"] + "\n" + provenance.get("voice","")
+                                           + extra
                                            + tr('\n切换示范模式可查看原始声学数据。'))
         else:
             self.reference_badge.setText(tr('未添加示范'))
@@ -556,6 +563,8 @@ class MainWindow(SessionWindow):
         paired = bool(reference and selection and mapped_range(self.result, reference, self.reference_comparison, *selection))
         self.reference_play_button.setEnabled(bool(active and reference and (paired or selection is None)))
         self.reference_play_all_button.setEnabled(bool(reference and not busy))
+        self.check_play_button.setVisible(bool(reference and reference.get("cross_check")))
+        self.check_play_button.setEnabled(not busy)
         self.remove_reference_action.setEnabled(bool(reference and not busy))
         can_generate = bool(has_result and self.result.get("words") and not busy)
         self.generate_reference_action.setEnabled(can_generate)
@@ -715,6 +724,9 @@ class MainWindow(SessionWindow):
         alignment = result.get("alignment", {})
         if alignment:
             self.status.setText(tr('{0} · 声学对齐 {1}/{2} 词', message(result['status']), alignment.get('aligned', 0), alignment.get('total', 0)))
+        if result.get("words") and result.get("text_comparison", {}).get("matched") is False:
+            self.status.setText(tr('音素分析已暂停 · 请在「文本工具」核对转写和辅助文本'))
+            self.status.setToolTip(tr('先回听原音。识别有误时按实际读法修正识别文字；辅助文本有误时修正辅助文本。不要把实际漏读的词补进转写。'))
         self.clip = None
         self.player.setSource(QUrl.fromLocalFile(result["audio"]["playback_path"]))
         self._loading_result = False
@@ -1476,7 +1488,7 @@ class MainWindow(SessionWindow):
     def segment_position(self, position):
         if self.segment_active:
             self.display_position(round(self.segment_offset * 1000) + position)
-        elif self.reference_playing:
+        elif self.reference_playing and self.reference_segment_start is not None:
             seconds=self.reference_segment_start+position/1000
             time=self.reference_display_time(seconds)
             if self.result:
@@ -1485,6 +1497,9 @@ class MainWindow(SessionWindow):
             for cursor in self.reference_cursors:
                 cursor.setVisible(time is not None)
                 if time is not None:cursor.setPos(time)
+        elif self.reference_playing and self.result:
+            total = self.result.get("speech_reference", {}).get("cross_check", {}).get("audio", {}).get("duration", 0)
+            self.clock.setText(tr('辅助示范 {0} / {1}s', f'{position/1000:05.2f}', f'{total:05.2f}'))
 
     def segment_status(self, status):
         if status == QMediaPlayer.EndOfMedia and self.reference_playing and self.loop.isChecked():
@@ -1612,18 +1627,31 @@ class MainWindow(SessionWindow):
         dialog.setWindowTitle(tr('生成合成示范'))
         dialog.resize(680, 400)
         layout = QVBoxLayout(dialog)
-        from .neural_voice import VOICES, ready
+        from .neural_voice import VOICE_GROUPS, ready
         layout.addWidget(label(tr('离线神经示范使用整句语境与标点生成；请先核对转写。合成语音仍需听评，不是唯一标准。')))
-        voice_selector=QComboBox()
-        for key,(name,_) in VOICES.items():
-            voice_selector.addItem(message(name),key)
-        layout.addWidget(voice_selector)
+        group, voice_selector = QComboBox(), QComboBox()
+        for key, name in zip(VOICE_GROUPS, (tr('美式 · 女声'), tr('美式 · 男声'), tr('英式 · 女声'), tr('英式 · 男声'))):
+            group.addItem(name, key)
+        def fill_voices():
+            prefix = group.currentData()
+            voice_selector.clear()
+            for name in VOICE_GROUPS[prefix].split():
+                voice_selector.addItem(name.title(), prefix + "_" + name)
+        group.currentIndexChanged.connect(fill_voices)
+        fill_voices()
+        selectors = QHBoxLayout()
+        selectors.addWidget(group)
+        selectors.addWidget(voice_selector)
+        layout.addLayout(selectors)
+        cross_check = QCheckBox(tr('另生成另一口音辅助核对（耗时更长）'))
+        layout.addWidget(cross_check)
+        layout.addWidget(label(tr('开启后仅标记两条示范都支持的时长与停顿差异。图表和分段试听仍使用主示范。'), "muted"))
         voice_ready = ready()
         if not voice_ready:
             layout.addWidget(label(tr('首次生成需准备约 354 MB 本地模型；准备完成后再生成。'), "muted"))
             layout.addWidget(button(tr('准备模型…'), lambda: dialog.done(2)))
         text = PagedText()
-        text.setHtml("<p>" + esc(self.result["transcript"]) + "</p>")
+        text.setHtml("<p>" + esc(" ".join(w["text"] for w in self.result["words"])) + "</p>")
         layout.addWidget(text, 1)
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         buttons.button(QDialogButtonBox.Ok).setText(tr('生成并对齐'))
@@ -1645,6 +1673,7 @@ class MainWindow(SessionWindow):
             self.start_job({"action": "speech_reference", "id": self.result["id"], "synthetic": True,
                             "voice_engine":"neural",
                             "voice":selection,
+                            "cross_check":cross_check.isChecked(),
                             "cpu": self.cpu.isChecked()})
 
     def prepare_neural_voice(self):
@@ -1661,8 +1690,11 @@ class MainWindow(SessionWindow):
                 self.select_word_range(*selection)
             self.status.setText(tr('示范关联已移除，原录音保持不变。'))
 
-    def play_reference_selection(self, whole=False):
+    def play_reference_selection(self, whole=False, secondary=False):
         reference = self.result.get("speech_reference") if self.result else None
+        if secondary and reference:
+            reference = reference.get("cross_check")
+            whole = True
         if not reference:
             return
         if self.selected_words is None:
@@ -1688,7 +1720,7 @@ class MainWindow(SessionWindow):
         # Reference has its own time axis; never move the user's word cursor.
         self.segment_player.setSource(QUrl.fromLocalFile(str(path)))
         self.segment_player.setPlaybackRate(self.rate.currentData())
-        self.reference_segment_start=start
+        self.reference_segment_start=None if secondary else start
         self.reference_playing = True
         self.segment_player.play()
         self.status.setText(tr('正在试听示范 {0}–{1}s；正文保持你的录音位置。', f'{start:.2f}', f'{end:.2f}'))

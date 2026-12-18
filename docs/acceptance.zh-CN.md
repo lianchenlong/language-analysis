@@ -47,3 +47,34 @@ Mac 录音使用 `ptecoach mac-app --open` 生成并打开 PTECoach.app。验证
 词典原文保持不变；构建产物必须包含两种语言目录。
 
 所有未完成项如实保留，不据合成交互夹具声称学习改善或错误分类有效。
+
+## 语音证据评测
+
+另行准备 [SpeechOcean762](https://www.openslr.org/101/)（Zhang 等，2021，CC BY 4.0）解压目录与本地模型。音频、人工标签和私人分析不随软件发布。脚本不联网、不写历史，首次采集要求新文件；后续可直接重算统计。
+
+```sh
+python scripts/public_speech_audit.py adults.jsonl --corpus /path/to/speechocean762 --speakers 6 --utterances 2
+python scripts/public_speech_audit.py adults.jsonl --precision 0.90
+python scripts/public_speech_audit.py fresh.jsonl --corpus /path/to/speechocean762 --exclude adults.jsonl --speakers 12 --review-dir measurements
+```
+
+新一轮采集要用 `--exclude` 列出每一批已查看的 JSONL（可重复传入）。先排除所有旧说话人，再按 WAV 的 SHA-256 拒绝重复录音；不能只增大 `--speakers`。新文件记录计划行数，汇总会拒绝缺失整对的中断批次、两条路径的词序索引或标签不一致。旧文件仍可汇总，但没有计划行数时无法识别完全缺少的录音。`--review-dir` 另存已知文本路径的词界与停顿，仅供分析者使用，不给盲听者看；做示范对比需配上对应 `speech_reference`，否则只能验人工词界。
+
+固定种子 762；剔除早期试验的 6 名说话人，官方 train 的成人按说话人分成训练和开发组，官方 test 单独留出。每组默认 6 人，每人前 2 句。`known` 用人工词序与字符 CTC，不伪造 ASR 概率；`asr` 走正常转写并提供相同辅助文本。每词至少一个人工音素均分低于 1.0 作为代理阳性，不代表具体错误类型。`legacy` 是当前管线套用旧规则，不等同于重跑旧版本；`weighted` 使用发音特征距离，`margin` 用最小区间对数差的相反数。无预测时精确率为空。证据不足词计入弃判，阳性弃判也计入漏报。
+
+阈值只在训练和开发组选择，开发组精确率 Wilson 95% 下界须达目标且至少 3 位说话人产生提示。该下界未处理同一说话人内的相关性，只作筛选；`selected=null` 表示没有达标候选。保留集不能反复用于调参，任何结果都不会写回产品阈值。
+
+`test_speaker_bootstrap` 固定种子 762，对测试组按说话人整组有放回抽样 2,000 次，同时比较 `weighted` 与 `legacy` 的精确率、召回率和配对差值。说话人少于两位或有效抽样少于 95% 时不报告对应区间。该区间是小样本不确定性线索，不用于选阈值。
+
+新版采集会单列 `evidence`：整体文本不匹配、无对应词、无词界和音素路径缺失分别计数，另列阳性缺失。短句已知词序且字符对齐整段拒绝时，尝试独立的音素 CTC；仅限有语音、单段、至多 12 秒且至多 24 词的已知文本或合成输入。恢复的 `whole` 假设不计可靠词界，不参与重音、精确选区或自动纠错。普通录音即使填写辅助文本也不绕过文本匹配检查。
+
+为保持可比性，`legacy`、`weighted`、`margin` 不计整段恢复值。固定对照 `recovered` 只加入恢复值，`supported` 再取美英参考和核心/扩展窗口的最小特征距离；空解码及声调数字弃判。`legacy_intersection` 仅检查旧 ASR 候选再加一致性条件的影响。新规则只做离线对照，不会按实验结果自动更改产品提示。`coverage` 是可计算证据的比例，不代表可靠词界或正确率。
+
+时长、停顿与人工词界需独立盲听。先按说话人划分三组，再听原音，覆盖有提示和无提示的位置，不向听评者显示算法标记。把导出的结果 JSON 与核定后的 JSONL 放在同一目录，用 `--reviews reviews.jsonl` 追加评测。每条录音一行，`fingerprint` 对应 `recording_fingerprint`，`index` 从 0 开始，`word` 须含原标点，`bounds` 为人工起止秒数。两种布尔标签分别指该词是否异常延长、该词后是否不当停顿；未标注用 `null`，不是 `false`。示意行：
+
+```json
+{"result":"a.json","fingerprint":"...","speaker":"s1","fold":"dev","labels":[{"index":0,"word":"We","bounds":[0.14,0.42],"reference_duration":false,"reference_pause":null}]}
+```
+
+需同时有 `train`、`dev`、`test`，同一录音不可重复。脚本按可靠词界计算平均绝对误差，并用产品同一套比较函数测试时长比及停顿差；没有人工词界不估算误差。音高、能量和重读核占比仍仅展示测量。
+`paired_at_defaults` 只对带辅助示范且有明确人工标签的同一批位置比较单示范与双示范。未标、无法判断和无预测时的精确率不得当作正确；没有产生提示就不能验证提示精度。

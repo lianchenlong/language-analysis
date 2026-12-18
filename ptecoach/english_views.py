@@ -118,7 +118,9 @@ def inspection_html(result, assignment=None, index=None, issue=None, boundary=No
     parts.append(assignment_html(assignment) or
                  "<p>No reliable phrase bounds for practice comparison. Check the transcript and alignment.</p>")
     if detailed and index is not None and not boundary:
+        from .evidence_view import details_html
         parts.append(word_measurements_html(result, index))
+        parts.append(details_html(result, index))
         parts.append(coaching_html(result, index, include_practice=False))
     return "".join(parts)
 
@@ -199,6 +201,7 @@ def report_html(result, interactive=False):
     parts.append("<h3>Observed phrase groups</h3>" + "".join(
         "<p>" + esc(group["text"]) + "</p>" for group in result.get("phrasing", {}).get("groups", [])))
     reference = result.get("speech_reference")
+    from .evidence_view import phone_html, comparison_html
     if reference:
         from .reference_audio import compare_reference
         comparison = compare_reference(result, reference)
@@ -207,6 +210,7 @@ def report_html(result, interactive=False):
                      + " · " + esc(source.get("voice", reference["audio"]["name"])) + "</p>"
                      + "<p>" + text(comparison["status"]) + "</p>"
                      + "<p>Display alignment does not change original sound or measured duration.</p>")
+        parts.append(comparison_html(result, comparison))
         for index, notes in comparison["annotations"].items():
             parts.append("<p>" + esc(result["words"][int(index)]["text"]) + ": "
                          + "; ".join(text(note["label"]) for note in notes) + "</p>")
@@ -224,6 +228,7 @@ def report_html(result, interactive=False):
         ("Word", "Reference", "Observed", "Start", "End"),
         [(esc(p["word"]), esc(" / ".join(p["expected"])), esc(p["observed"]),
           esc(p["start"]), esc(p["end"])) for p in result.get("phonemes", [])]))
+    parts.append(phone_html(result))
     parts.append("<h2>Limits</h2><ul>" + "".join("<li>" + text(v) + "</li>"
                  for v in result.get("limitations", [])) + "</ul>")
     parts.append("<h2>Analysis metadata</h2><pre>" + esc(json.dumps(

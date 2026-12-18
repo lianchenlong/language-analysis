@@ -248,6 +248,8 @@ def phoneme_evidence(samples, words, progress, force_cpu=False):
     setup_espeak()
     root = models_dir() / "phoneme"
     vocab = json.loads((root / "vocab.json").read_text("utf-8"))
+    from .phone_evidence import (margin, phone_edits, supported_distance,
+                                 MAX_GROUP_SECONDS, MAX_GROUP_WORDS)
     inverse = {v: k for k, v in vocab.items()}
     backends = [EspeakBackend(language, preserve_punctuation=False, with_stress=False)
                 for language in ("en-us", "en-gb")]
@@ -268,11 +270,19 @@ def phoneme_evidence(samples, words, progress, force_cpu=False):
         torch.cuda.empty_cache()
         progress("音素分析", "GPU 加载失败，音素模型已回退 CPU。", None)
     blank = model.config.pad_token_id
+    phones_only = {i for i, token in inverse.items() if i != blank and not token.startswith("<") and token != "|"}
     # Bounded chunks; avoids quadratic transformer memory use on long recordings.
+    whole = bool(words and words[0].get("whole_reading"))
+    if whole and (len(samples) > MAX_GROUP_SECONDS*SAMPLE_RATE or len(words) > MAX_GROUP_WORDS
+                  or not all(w.get("whole_reading") for w in words)):
+        raise ValueError("Invalid whole-reading phone window")
     groups, group = [], []
     for word in words:
-        if group and (word["end"] - group[0]["start"] > 12 or len(group) >= 24
-                      or word["start"] - group[-1]["end"] > 0.5):
+        if not whole and group and (
+                word["end"] - group[0]["start"] > MAX_GROUP_SECONDS or len(group) >= MAX_GROUP_WORDS
+                or word["start"] - group[-1]["end"] > 0.5
+                or word.get("target_text") or group[-1].get("target_text")
+                or word.get("index", 0) > group[-1].get("index", 0) + 1):
             groups.append(group)
             group = []
         group.append(word)
@@ -280,17 +290,13 @@ def phoneme_evidence(samples, words, progress, force_cpu=False):
         groups.append(group)
     result = []
     for number, group in enumerate(groups):
-        start = max(0, group[0]["start"] - 0.12)
-        end = min(len(samples) / SAMPLE_RATE, group[-1]["end"] + 0.12)
-        clip = samples[int(start * SAMPLE_RATE):int(end * SAMPLE_RATE)]
+        alternate = group[0].get("target_text")
+        padding = 0 if alternate else .12
+        start = 0. if whole else max(0, group[0]["start"] - padding)
+        end = len(samples) / SAMPLE_RATE if whole else min(len(samples) / SAMPLE_RATE, group[-1]["end"] + padding)
+        clip = samples if whole else samples[int(start * SAMPLE_RATE):int(end * SAMPLE_RATE)]
         if len(clip) < 640:
             continue
-        texts = [word["text"] for word in group]
-        alternatives = [[p.strip().replace("|", "").split() for p in backend.phonemize(texts, separator=separator, strip=True)]
-                        for backend in backends]
-        stress_alternatives = [[p.strip().replace("|", "").split()
-                                for p in backend.phonemize(texts, separator=separator, strip=True)]
-                               for backend in stress_backends]
         inputs = extractor(clip, sampling_rate=SAMPLE_RATE, return_tensors="pt").input_values.to(device)
         try:
             with torch.inference_mode():
@@ -305,80 +311,111 @@ def phoneme_evidence(samples, words, progress, force_cpu=False):
             progress("音素分析", "GPU 内存不足，音素模型已回退 CPU。", None)
             with torch.inference_mode():
                 logits = model(inputs).logits[0].float().log_softmax(-1).numpy()
-        paths = []
-        for variant in alternatives:
-            flat = [phone for phones in variant for phone in phones]
-            if not flat or any(phone not in vocab for phone in flat):
-                paths.append(None)
+        # Both readings of a local substitution use exactly the same frames.
+        hypotheses = [("asr", [word["text"] for word in group])]
+        if alternate:
+            hypotheses.append(("target", [alternate]))
+        for hypothesis, texts in hypotheses:
+            alternatives = [[p.strip().replace("|", "").split() for p in backend.phonemize(texts, separator=separator, strip=True)]
+                            for backend in backends]
+            stress_alternatives = [[p.strip().replace("|", "").split()
+                                    for p in backend.phonemize(texts, separator=separator, strip=True)]
+                                   for backend in stress_backends]
+            if any(len(variant) != len(texts) for variant in alternatives + stress_alternatives):
                 continue
-            try:
-                intervals, score = ctc_align(logits, [vocab[p] for p in flat], blank)
-                paths.append((intervals, score))
-            except ValueError:
-                paths.append(None)
-        valid = [i for i in range(len(paths)) if paths[i]]
-        if not valid:
-            continue
-        best = max(valid, key=lambda i: paths[i][1])
-        intervals, score = paths[best]
-        flat_tokens = [vocab[p] for phones in alternatives[best] for p in phones]
-        dense_intervals = dense_phone_alignment(logits, flat_tokens, intervals, blank)
-        offset = 0
-        seconds_per_frame = (end - start) / len(logits)
-        greedy = logits.argmax(-1)
-        # Effective acoustic frame geometry; keep old word-level values for
-        # compatibility, store precise phone evidence separately.
-        receptive, stride = 1, 1
-        for kernel, step in zip(model.config.conv_kernel, model.config.conv_stride):
-            receptive += (kernel - 1) * stride
-            stride *= step
-        for index, word in enumerate(group):
-            phones = alternatives[best][index]
-            if not phones:
+            paths = []
+            for variant in alternatives:
+                flat = [phone for phones in variant for phone in phones]
+                if not all(variant) or any(phone not in vocab for phone in flat):
+                    paths.append(None)
+                    continue
+                try:
+                    intervals, score = ctc_align(logits, [vocab[p] for p in flat], blank)
+                    paths.append((intervals, score))
+                except ValueError:
+                    paths.append(None)
+            valid = [i for i in range(len(paths)) if paths[i]]
+            if not valid:
                 continue
-            bounds = intervals[offset:offset + len(phones)]
-            dense_bounds = dense_intervals[offset:offset + len(phones)]
-            offset += len(phones)
-            first, last = bounds[0][0], bounds[-1][1]
-            observed_ids = []
-            previous = None
-            for token in greedy[first:last]:
-                if token != previous and token != blank:
-                    observed_ids.append(int(token))
-                previous = token
-            observed = [inverse[token] for token in observed_ids if not inverse[token].startswith("<")]
-            expected = [variant[index] for variant in alternatives]
-            distances = [edit_distance(observed, option) / max(len(option), 1) for option in expected]
-            difference = min(distances)
-            stress_tokens = stress_alternatives[best][index]
-            stress_matches = [p.replace("ˈ", "").replace("ˌ", "") for p in stress_tokens] == phones
-            phone_spans = []
-            for p, (a, b) in enumerate(dense_bounds):
-                center_a = start + (a * stride + receptive / 2) / SAMPLE_RATE
-                center_b = start + ((b - 1) * stride + receptive / 2) / SAMPLE_RATE
-                token = phones[p]
-                spike_a, spike_b = bounds[p]
-                confidence = float(np.exp(np.max(logits[spike_a:spike_b, vocab[token]])))
-                label = stress_tokens[p] if stress_matches else token
-                phone_spans.append({
-                    "phone": token, "stress": 1 if "ˈ" in label else 2 if "ˌ" in label else 0,
-                    "start": round(max(start, center_a - stride / SAMPLE_RATE / 2), 4),
-                    "end": round(min(end, center_b + stride / SAMPLE_RATE / 2), 4),
-                    "confidence": round(confidence, 4),
-                    "segmentation": "blank-normalized monotonic acoustic path; CTC-anchored",
+            best = max(valid, key=lambda i: paths[i][1])
+            intervals, score = paths[best]
+            flat_tokens = [vocab[p] for phones in alternatives[best] for p in phones]
+            dense_intervals = dense_phone_alignment(logits, flat_tokens, intervals, blank)
+            offset = 0
+            seconds_per_frame = (end - start) / len(logits)
+            greedy = logits.argmax(-1)
+            # Effective acoustic frame geometry; keep old word-level values for
+            # compatibility, store precise phone evidence separately.
+            receptive, stride = 1, 1
+            for kernel, step in zip(model.config.conv_kernel, model.config.conv_stride):
+                receptive += (kernel - 1) * stride
+                stride *= step
+            for index, word in enumerate(group):
+                phones = alternatives[best][index]
+                if not phones:
+                    continue
+                bounds = intervals[offset:offset + len(phones)]
+                dense_bounds = dense_intervals[offset:offset + len(phones)]
+                offset += len(phones)
+                first, last = bounds[0][0], bounds[-1][1]
+                observed_ids = []
+                previous = None
+                for token in greedy[first:last]:
+                    if token != previous and token != blank:
+                        observed_ids.append(int(token))
+                    previous = token
+                observed = [inverse[token] for token in observed_ids if not inverse[token].startswith("<")]
+                expected = [variant[index] for variant in alternatives]
+                distances = [edit_distance(observed, option) / max(len(option), 1) for option in expected]
+                difference = min(distances)
+                # Bound free decoding by neighboring words, not by the target's
+                # first/last non-blank spikes (which would hide edge insertions).
+                lo, hi = 0, len(logits)
+                if index:
+                    lo = (intervals[offset-len(phones)-1][1] + first)//2
+                elif not whole:
+                    lo = min(first, max(0, round((word["start"]-start)/seconds_per_frame)))
+                if offset < len(intervals):
+                    hi = (last + intervals[offset][0])//2
+                elif not whole:
+                    hi = max(last, round((word["end"]-start)/seconds_per_frame))
+                decoded = [inverse[int(t)] for k, t in enumerate(greedy[lo:hi], lo)
+                           if (k == lo or t != greedy[k-1]) and t in phones_only]
+                weighted, edits = phone_edits(phones, decoded)
+                supported = supported_distance(expected, observed, decoded)
+                stress_tokens = stress_alternatives[best][index]
+                stress_matches = [p.replace("ˈ", "").replace("ˌ", "") for p in stress_tokens] == phones
+                phone_spans = []
+                for p, (a, b) in enumerate(dense_bounds):
+                    center_a = start + (a * stride + receptive / 2) / SAMPLE_RATE
+                    center_b = start + ((b - 1) * stride + receptive / 2) / SAMPLE_RATE
+                    token = phones[p]
+                    spike_a, spike_b = bounds[p]
+                    confidence = float(np.exp(np.max(logits[spike_a:spike_b, vocab[token]])))
+                    label = stress_tokens[p] if stress_matches else token
+                    phone_spans.append({
+                        "phone": token, "stress": 1 if "ˈ" in label else 2 if "ˌ" in label else 0,
+                        "start": round(max(start, center_a - stride / SAMPLE_RATE / 2), 4),
+                        "end": round(min(end, center_b + stride / SAMPLE_RATE / 2), 4),
+                        "confidence": round(confidence, 4),
+                        "log_margin": margin(logits[a:b], vocab[token], phones_only),
+                        "segmentation": "blank-normalized monotonic acoustic path; CTC-anchored",
+                    })
+                result.append({
+                    "word": texts[index], **({"alternative": "whole" if whole else hypothesis} if whole or alternate else {}),
+                    "supported_distance": supported,
+                    "decoded": decoded, "feature_distance": weighted, "edits": edits, "start": round(start + first * seconds_per_frame, 3),
+                    "end": round(start + last * seconds_per_frame, 3),
+                    "expected": [" ".join(option) for option in expected],
+                    "observed": " ".join(observed), "difference": round(difference, 3),
+                    "alignment_score": round(score, 3), "device": device,
+                    "word_index": word.get("index"),
+                    "phone_spans": phone_spans, "stress_tokens_matched": stress_matches,
+                    "reference_accent": ("en-us", "en-gb")[best], "phone_evidence_revision": "nuclei-1",
+                    # Avoid presenting very short function-word variation as a diagnosis.
+                    "candidate": bool(not whole and not alternate and min(map(len, expected)) >= 3 and difference >= 0.5
+                                      and (word.get("probability") or 0) >= 0.65),
                 })
-            result.append({
-                "word": word["text"], "start": round(start + first * seconds_per_frame, 3),
-                "end": round(start + last * seconds_per_frame, 3),
-                "expected": [" ".join(option) for option in expected],
-                "observed": " ".join(observed), "difference": round(difference, 3),
-                "alignment_score": round(score, 3), "device": device,
-                "word_index": word.get("index"),
-                "phone_spans": phone_spans, "stress_tokens_matched": stress_matches,
-                "reference_accent": ("en-us", "en-gb")[best], "phone_evidence_revision": "nuclei-1",
-                # Avoid presenting very short function-word variation as a diagnosis.
-                "candidate": bool(min(map(len, expected)) >= 3 and difference >= 0.5 and word.get("probability", 0) >= 0.65),
-            })
         progress("音素证据", f"片段 {number + 1}/{len(groups)} · {device.upper()}", (number + 1) / max(len(groups), 1))
     del model
     gc.collect()

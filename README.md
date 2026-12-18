@@ -69,6 +69,10 @@ Data is stored in `%LOCALAPPDATA%/PTECoach` on Windows and `~/Library/Applicatio
 
 Imports support PCM WAV and MP3, up to 100 MB and ten minutes. Recording limits are 120 seconds for a recording and 60 seconds for phrase practice. Reference speech uses Kokoro or imported audio; synthetic speech is not a teacher-verified standard.
 
+Check the transcript before generating a reference. Choose one of 28 English voices and optionally cross-check duration and pause cues against a second accent. Plots and clips use the primary voice. Generated speech aligns directly to known words and sample-bounded segments; imported speech still uses ASR. Regenerate older references to use the new anchors.
+
+Detailed selection evidence and HTML reports show relative pitch, energy, phrase rhythm and experimental phone comparisons. Local substitutions can show both readings; without a supplied text, the expected phones come from ASR. These are not automatic diagnoses. See [evaluation](docs/acceptance.md#speech-evidence-audit).
+
 ## License
 
 GPL-3.0-or-later. Dependencies and data retain their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The package is not published to PyPI. See [CONTRIBUTING.md](CONTRIBUTING.md) for contributions and [SECURITY.md](SECURITY.md) for security reports.

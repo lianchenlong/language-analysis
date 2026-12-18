@@ -65,3 +65,29 @@ definitions must remain unchanged. Confirm built artifacts include both catalogs
 
 Record full-ten-minute inference separately from short-sample acceptance. Do not
 claim accuracy, learning improvement or universal performance from these checks.
+
+## Speech evidence audit
+
+Use the separately obtained [SpeechOcean762](https://www.openslr.org/101/) corpus (Zhang et al., 2021, CC BY 4.0) and local models. No corpus files are redistributed. The offline audit writes a new JSONL file, not practice history.
+
+```sh
+python scripts/public_speech_audit.py adults.jsonl --corpus /path/to/speechocean762 --speakers 6 --utterances 2
+python scripts/public_speech_audit.py adults.jsonl --precision 0.90
+python scripts/public_speech_audit.py fresh.jsonl --corpus /path/to/speechocean762 --exclude adults.jsonl --speakers 12 --review-dir measurements
+```
+
+Repeat `--exclude` for all previous JSONL batches. The collector excludes prior speakers and rejects repeated WAV digests. New files include the expected record count so a stopped run cannot pass merely because it ended on a complete pair. Older files lack this count. `--review-dir` stores known-text timing and phrasing for the analyst only. Without a matching `speech_reference` only manual boundaries can be evaluated.
+
+`test_speaker_bootstrap` reports paired percentile intervals for the fixed weighted and legacy rules and their differences. The 2,000 draws (seed 762) sample entire test speakers with replacement. Intervals are withheld for fewer than two speakers or fewer than 95% defined draws. They do not select thresholds. For independent reviews, `paired_at_defaults` compares primary-only and dual cues on the same adjudicated occurrences with a second reference.
+
+New records separate text mismatch, unmapped occurrences, missing word clocks and missing phone paths. If character CTC rejects an entire known reading, independent phone CTC may recover experimental `whole` hypotheses (one segment, speech detected, at most 12 seconds and 24 words). This never supplies reliable word timing, stress evidence, playback bounds or diagnoses. An optional prompt alone does not bypass mismatch checks.
+
+The three original rules exclude recovered words. `recovered` adds only these hypotheses to the weighted rule. `supported` also takes the minimum distance across US/UK references and core/extended decodes, abstaining for missing decodes and tone digits. `legacy_intersection` tests an extra consistency check on old ASR candidates. These are offline comparisons, not deployed alerts. Coverage is not accuracy.
+
+The script splits adult training speakers into train/dev and holds out official test speakers, excluding the previous pilot. It runs known-text CTC and ASR separately. A minimum human phone score below 1.0 is a **word-level proxy**, not a label for a specific edit. `legacy` replays the prior rule on current evidence, not an earlier checkout. `weighted` uses feature distance; `margin` uses the negative minimum log margin. Abstentions count as no alert. Selection requires the development Wilson lower bound and at least three speakers with alerts; the bound ignores speaker clustering. `null` means no selected rule. No threshold is deployed.
+
+Optional `--reviews reviews.jsonl`: independently adjudicate audio without viewing model cues. Include negative examples. Supply one record per export with disjoint `train`, `dev`, `test` speakers. Use the export's `recording_fingerprint`, exact word text, zero-based indices, manual bounds in seconds and optional booleans for excessive duration and inappropriate following pause. Missing labels are `null`. JSON exports must be under the review directory. Example:
+
+```json
+{"result":"a.json","fingerprint":"...","speaker":"s1","fold":"dev","labels":[{"index":0,"word":"We","bounds":[0.14,0.42],"reference_duration":false,"reference_pause":null}]}
+```

@@ -184,6 +184,9 @@ def analyze_phrasing(result):
             kind, status, priority = "unverified", "原文不匹配，仅展示停顿", 0
         if not reliable and priority:
             status, priority = "停顿可见，词界待核查", 0
+        if any(s["stop"] == edge + 1 or interval["start"] <= s["end"] <= interval["end"]
+               for s in result.get("synthesis_segments", [])[:-1]):
+            kind, status, priority, reliable = "synthesis_join", "合成拼接处，不比较停顿", 0, False
         boundary = {**interval, "after_word": edge, "before_word": edge + 1, "kind": kind,
                     "status": status, "source": source, "relations": sorted(set(relation)),
                     "confidence": "可测时长；功能解释待回听", "priority": priority,

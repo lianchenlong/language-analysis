@@ -3,6 +3,7 @@ import copy
 import difflib
 import hashlib
 import json
+import math
 import statistics
 
 
@@ -22,10 +23,64 @@ def reliable(row):
             and row.get("duration_ms") is not None and row["duration_ms"] > 0)
 
 
-def compare_reference(user, reference):
+def compare_reference(user, reference, *, duration_ratio=1.6, pause_delta=.2):
     """Ordered matching; a missing/unreliable word is not a pronunciation error."""
+    output = _compare(user, reference, duration_ratio, pause_delta)
+    if not output["usable"]:
+        return output
+    output["reliable_coverage"] = len(output["pairs"]) / len(user["words"])
+    output["prosody"] = paired_prosody(user, reference, output["pairs"])
+    add_group_rhythm(user, reference, output)
+    secondary = reference.get("cross_check")
+    if secondary is not None:
+        check = _compare(user, secondary, duration_ratio, pause_delta)
+        output["cross_check"] = {"voice": secondary.get("provenance", {}).get("voice"),
+                                 "reliable_pairs": len(check["pairs"]), "usable": check["usable"]}
+        # The second reading can veto a cue, never change the main mapping.
+        for index, notes in list(output["annotations"].items()):
+            supported = {n["type"]: n for n in check["annotations"].get(index, [])}
+            confirmed = []
+            for note in notes:
+                other = supported.get(note["type"])
+                if not other:
+                    continue
+                a, b = sorted((note["expected"], other["expected"]))
+                if (b-a >= pause_delta if note["type"] == "reference_pause" else b >= duration_ratio*a and b-a >= 80):
+                    continue
+                confirmed.append({**note, "cross_checked": True})
+            if confirmed:
+                output["annotations"][index] = confirmed
+            else:
+                del output["annotations"][index]
+    return output
+
+
+def add_group_rhythm(user, reference, comparison):
+    """Relative word length only inside complete, equally bounded phrase groups."""
+    groups = {(g["first_word"], g["last_word"]) for g in reference.get("phrasing", {}).get("groups", [])}
+    pairs = {p["user_index"]: p for p in comparison["pairs"]}
+    joins = {s["stop"]-1 for s in reference.get("synthesis_segments", [])[:-1]}
+    for group in user.get("phrasing", {}).get("groups", []):
+        first, last = group["first_word"], group["last_word"]
+        if last-first < 2 or first not in pairs:
+            continue
+        start = pairs[first]["reference_index"]
+        if (start, start+last-first) not in groups:
+            continue
+        indices = range(first, last+1)
+        if any(i not in pairs or pairs[i]["reference_index"] != start+i-first or
+               pairs[i]["reference_index"] in joins for i in indices):
+            continue
+        medians = [statistics.median(pairs[i][key] for i in indices) for key in ("user_ms", "reference_ms")]
+        for i in indices:
+            a, b = pairs[i]["user_ms"]/medians[0], pairs[i]["reference_ms"]/medians[1]
+            comparison["prosody"][str(i)]["group_ratio"] = {
+                "user": round(a, 3), "reference": round(b, 3), "delta": round(a-b, 3)}
+
+
+def _compare(user, reference, duration_ratio, pause_delta):
     output = {"status": "未添加示范", "mapping": {}, "coverage": 0., "usable": False,
-              "annotations": {}, "pace_scale": None, "pairs": []}
+              "annotations": {}, "pace_scale": None, "pairs": [], "reliable_coverage": 0., "prosody": {}}
     if not reference:
         return output
     if reference.get("target_signature") != text_signature(user):
@@ -52,8 +107,10 @@ def compare_reference(user, reference):
         if i < len(left) and j < len(right) and reliable(left[i]) and reliable(right[j]):
             output["pairs"].append({"user_index": i, "reference_index": j,
                                     "user_ms": left[i]["duration_ms"], "reference_ms": right[j]["duration_ms"]})
-    baselines = [p for p in output["pairs"]
-                 if not left[p["user_index"]].get("boundary") and not right[p["reference_index"]].get("boundary")]
+    joins = {s["stop"]-1 for s in reference.get("synthesis_segments", [])[:-1]}
+    edges = joins | {i+1 for i in joins}
+    baselines = [p for p in output["pairs"] if p["reference_index"] not in edges
+                 and not left[p["user_index"]].get("boundary") and not right[p["reference_index"]].get("boundary")]
     if len(baselines) >= 8:
         scale = statistics.median(p["user_ms"] / p["reference_ms"] for p in baselines)
         output["pace_scale"] = scale
@@ -64,9 +121,9 @@ def compare_reference(user, reference):
                 continue
             expected = pair["reference_ms"] * scale
             ratio = pair["user_ms"] / expected
-            if ratio >= 1.6 and pair["user_ms"] - expected >= 80:
+            if ratio >= duration_ratio and pair["user_ms"] - expected >= 80:
                 output["annotations"].setdefault(str(i), []).append({
-                    "type": "reference_duration", "severity": "compare",
+                    "type": "reference_duration", "severity": "compare", "expected": expected,
                     "label": f"相对示范局部偏长 {ratio:.1f}×（已按整段语速折算）；强调或句意不同也会造成差异"})
     ref_pauses = {(p["after_word"], p["before_word"]): p
                   for p in reference.get("phrasing", {}).get("boundaries", []) if p.get("aligned")}
@@ -74,18 +131,54 @@ def compare_reference(user, reference):
         i, k = pause["after_word"], pause["before_word"]
         j, m = mapping.get(i), mapping.get(k)
         other = ref_pauses.get((j, m))
-        if not pause.get("aligned") or other is None or j is None or m != j + 1:
+        if not pause.get("aligned") or other is None or j is None or m != j + 1 or j in joins:
             continue
         if i >= len(left) or k >= len(left) or m >= len(right):
             continue
         if not all(reliable(r) for r in (left[i], left[k], right[j], right[m])):
             continue
         delta = pause["seconds"] - other["seconds"]
-        if delta >= .2:
+        if delta >= pause_delta:
             output["annotations"].setdefault(str(i), []).append({
-                "type": "reference_pause", "severity": "compare",
+                "type": "reference_pause", "severity": "compare", "expected": other["seconds"],
                 "label": f"此处停顿：你 {pause['seconds']:.2f}s / 示范 {other['seconds']:.2f}s；回听是否为合理换气"})
     return output
+
+
+def paired_prosody(user, reference, pairs):
+    """Descriptive only. Compare within-speaker contrasts over the same reliable words."""
+    def profiles(record, key, paired_key, other):
+        rows = [record["word_timing"][p[key]] for p in pairs]
+        counterparts = [other["word_timing"][p[paired_key]] for p in pairs]
+        nuclei = {p["word_index"]: p for p in record.get("coaching", {}).get("words", [])
+                  if p.get("status") == "measured"}
+        def baseline(field):
+            data = [r[field] for r, s in zip(rows, counterparts)
+                    if r.get(field) is not None and s.get(field) is not None]
+            return statistics.median(data) if len(data) >= 3 else None
+        pitch, energy = baseline("f0_median"), baseline("energy_dbfs")
+        for pair, row in zip(pairs, rows):
+            values = {}
+            if pitch and row.get("f0_median"):
+                values["pitch_st"] = 12*math.log2(row["f0_median"]/pitch)
+            if energy is not None and row.get("energy_dbfs") is not None:
+                values["energy_db"] = row["energy_dbfs"] - energy
+            for name in ("f0_range_semitones", "f0_peak_fraction", "f0_movement_st"):
+                if row.get(name) is not None:
+                    values[name] = row[name]
+            item = nuclei.get(pair[key])
+            if item and len(item["nuclei"]) > 1 and item.get("primary_index") is not None:
+                lengths = [n["duration_ms"] for n in item["nuclei"]]
+                if sum(lengths):
+                    values["nucleus_share"] = lengths[item["primary_index"]]/sum(lengths)
+            yield values
+    result = {}
+    for pair, a, b in zip(pairs, profiles(user, "user_index", "reference_index", reference),
+                          profiles(reference, "reference_index", "user_index", user)):
+        result[str(pair["user_index"])] = {
+            k: {"user": round(v, 3), "reference": round(b[k], 3), "delta": round(v-b[k], 3)}
+            for k, v in a.items() if k in b}
+    return result
 
 
 def display_annotations(result, comparison=None):

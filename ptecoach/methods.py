@@ -12,11 +12,15 @@ _ZH = """
 <li>能量：40 ms 窗口 RMS 换算为 dBFS，不是声压级。</li>
 <li>频谱：40 ms Hann 窗、1024 点 FFT，相对该录音谱峰值。不能据亮度比较不同设备的绝对音量。</li></ul>
 <h3>示范对比</h3>
+<p>生成示范直接使用核对后的文本，按合成片段采样数限制字符对齐，不重复识别；拼接点不比较停顿。导入示范仍转写。
+辅助口音只能撤回未共同支持的时长和停顿提示。逐词表用可靠配对词的中位数归一，峰位按词内时间比例，音高走向比较末段与首段各三分之一。</p>
 <p>原音与示范使用同词序映射。对比模式只调整图形时间坐标，不改变声音或真实时长。
 淡紫带表示近似映射，不加入可靠词对。对比波形各自峰值归一，F0 转为相对中位数的半音，
 能量相对语音帧中位数。各自语音模式保留原始单位。</p>
 <p>试听尾音保护增加前 25 ms、后最多 90 ms，并限制不包含完整下一词；不改写测量词界。</p>
 <h3>回听筛选</h3>
+<p>整段文本不符时先回听，按实际读法修正识别文字，不能用原文覆盖漏读。已知短句的整段音素假设不补写词界。解码带声调数字或证据缺失时保留原始序列，不解释为具体英语音素错误。</p>
+<p>音素扩展窗口包含相邻锚点间的帧，可能含连读。区间对数差为目标音素与最强竞争音素的平均对数后验之差，排除空白和特殊标记。实验性替换、插入和缺失不进入训练优先项。</p>
 <p>停顿由持续低能量证据测量，不直接使用词界间隙。250/800/1200 ms 用于紧密词组、句中、句间筛选。
 逐词时长以至少8个可靠非边界词建立中位数/MAD基线；示范差异先折算整段语速。
 这些参数是工程筛选值，不是语言学统一标准或考试扣分线。</p>
@@ -40,11 +44,16 @@ Original audio and ASR are preserved. Word boundaries are estimates; low-confide
 <li>Energy: 40 ms RMS in dBFS, not sound-pressure level.</li><li>Spectrum: 40 ms Hann window, 1024-point FFT, relative to the recording spectral peak.
 Brightness does not compare absolute loudness across devices.</li></ul>
 <h3>Reference comparison</h3>
+<p>Generated speech uses known words and sample-bounded segments, not ASR. Joins are excluded from pause comparisons.
+Imported audio still uses ASR. A second accent can only veto duration and pause cues. Tables use paired-word medians,
+within-word peak position and pitch movement from the first to the last third.</p>
 <p>Matching words map reference display coordinates to your audio. Display alignment does not change sound or true duration.
 Shaded approximate boundaries are excluded from reliable diagnostic pairs. Waveforms are peak-normalized; F0 is relative to each median;
 energy is relative to median speech-frame energy. Individual modes retain original units.</p>
 <p>Tail protection adds 25 ms before and up to 90 ms after a selection without including the complete next word. Measured boundaries are unchanged.</p>
 <h3>Review criteria</h3>
+<p>When texts differ substantially, listen first and transcribe only what was said. Whole-reading phone hypotheses never replace word timing. Missing decodes or tone digits are not interpreted as English phone errors.</p>
+<p>Extended phone windows may include linking. Log margins subtract the strongest competing phone’s mean log posterior from the target mean, excluding blank and special tokens. Experimental edits do not create practice priorities.</p>
 <p>Pauses require sustained low-energy evidence, not just word gaps. The 250/800/1200 ms criteria target cohesive phrases,
 within-sentence and inter-sentence positions. Word-duration baselines require at least eight reliable non-boundary words;
 reference comparisons adjust for overall rate. These are engineering filters, not linguistic norms or exam deductions.</p>

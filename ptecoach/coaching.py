@@ -282,20 +282,19 @@ def add_coaching(result, samples=None, evidence=None):
 
 
 def refresh_coaching(result, samples, progress=lambda *a: None, force_cpu=False):
-    from .inference import phoneme_evidence
+    from .analysis import collect_phones
     if result.get("text_comparison", {}).get("matched") is False:
         result = add_coaching(result, samples, [])
         result["coaching"]["notes"].append("原文明显不匹配，未运行音节证据分析。请先核对文本。")
         return result
-    target = []
-    for i, w in enumerate(result["words"]):
-        aligned = result.get("aligned_words", [])
-        timing = aligned[i] if len(aligned) == len(result["words"]) and aligned[i].get("method") == "ctc_forced" else w
-        if timing.get("start") is not None and timing.get("end") is not None and timing["end"] > timing["start"]:
-            target.append({**w, "index": i, "start": timing["start"], "end": timing["end"],
-                           "probability": w.get("probability") if w.get("probability") is not None else 0.})
+    result = copy.deepcopy(result)
     try:
-        evidence, _ = phoneme_evidence(samples, target, progress, force_cpu) if target else ([], "cpu")
+        evidence = collect_phones(result, samples, progress, force_cpu)
+        result["phonemes"] = evidence
+        result["limitations"] = [line for line in result.get("limitations", []) if not line.startswith(
+            ("有原文时仅", "音素未能完成对齐", "音素分析不可用"))]
+        if not evidence and not result.get("phone_hypotheses"):
+            result["limitations"].append("音素未能完成对齐；当前没有逐词音素证据。")
         return add_coaching(result, samples, evidence)
     except Exception as error:
         result = add_coaching(result, samples, [])

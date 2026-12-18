@@ -149,7 +149,9 @@ def inspection_html(result, assignment=None, index=None, issue=None, boundary=No
     else:
         parts.append("<p>当前没有可靠的短语时间，暂不能建立复录比较；可先回听整段、修正转写并重新对齐。</p>")
     if detailed and index is not None and not boundary:
+        from .evidence_view import details_html
         parts.append(word_measurements_html(result, index))
+        parts.append(details_html(result, index))
         parts.append(coaching_html(result, index, include_practice=False))
     elif not detailed:
         parts.append("<p><small>声学数值只作回听参照；详细数值可从选区工具查看。</small></p>")
